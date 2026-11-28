@@ -16,4 +16,4 @@ dbus-run-session -- xvfb-run -a python3 scripts/test_desktop_native.py --binary 
 
 原生回归覆盖远程看板、真实 IPC、重复打开设置、当前页面保存、重启恢复、内联脚本 CSP 拒绝、404 状态页及导航，并拒绝 GTK 警告和 panic。测试自动使用临时用户目录与本地示例服务器。
 
-Xvfb 使用软件渲染，未覆盖 GPU / Wayland。Windows/macOS 和安装包验证范围见 [剩余问题](KNOWN-ISSUES.md)。
+Xvfb 使用软件渲染，未覆盖 GPU / Wayland。Windows/macOS 和安装包验证范围见 [GitHub Issues](https://github.com/HQIT/panelion/issues)。
