@@ -1,0 +1,171 @@
+<script type="text/javascript">
+RED.nodes.registerType('panelion-connection', {
+  category: 'config', defaults: {name: {value: ''}, baseUrl: {value: 'http://localhost:8010/flexible-kanban', required: true}},
+  credentials: {token: {type: 'password'}, ingress: {type: 'password'}},
+  label: function () { return this.name || 'Panelion'; }
+});
+RED.nodes.registerType('panelion-event', {
+  category: 'Panelion', color: '#c7b8ef', defaults: {name: {value: ''}, connection: {value: '', type: 'panelion-connection', required: true},
+    sourceRestricted: {value:false}, sourceApp: {value:''}, sourcePage: {value:''}, sourceRevision: {value:''},
+    sourceBinding: {value:'',validate:function(v){return !this.sourceRestricted || !!v;}}, sourceLabel: {value:''}, sourceTargets: {value:''}},
+  inputs: 0, outputs: 1, icon: 'bridge.svg', label: function () { return this.name || 'Panelion 事件'; },
+  oneditprepare: function () { PanelionPicker.open(this); },
+  oneditcancel: function () { PanelionPicker.close(); },
+  oneditsave: function () { PanelionPicker.close(); }
+});
+RED.nodes.registerType('panelion-reply', {
+  category: 'Panelion', color: '#c7b8ef', defaults: {name: {value: ''}, output: {value: 'calculated', required: true}},
+  inputs: 1, outputs: 0, icon: 'bridge.svg', label: function () { return this.name || 'Panelion 回复'; },
+  oneditprepare: function () { PanelionPicker.reply(this); }
+});
+</script>
+<script type="text/html" data-template-name="panelion-connection">
+<div class="form-row"><label for="node-config-input-name">名称</label><input id="node-config-input-name"></div>
+<div class="form-row"><label for="node-config-input-baseUrl">服务地址</label><input id="node-config-input-baseUrl"></div>
+<div class="form-row"><label for="node-config-input-token">执行账号令牌</label><input type="password" id="node-config-input-token"></div>
+<div class="form-row"><label for="node-config-input-ingress">入口密钥</label><input type="password" id="node-config-input-ingress"></div>
+</script>
+<script type="text/html" data-template-name="panelion-event">
+<div class="form-row"><label for="node-input-name">名称</label><input id="node-input-name"></div>
+<div class="form-row"><label for="node-input-connection">连接</label><input id="node-input-connection"></div>
+<div class="form-row"><label for="node-input-sourceRestricted">限定来源</label><input type="checkbox" id="node-input-sourceRestricted" style="width:auto"><span> 仅接受选定发布绑定</span></div>
+<input type="hidden" id="node-input-sourceApp"><input type="hidden" id="node-input-sourcePage"><input type="hidden" id="node-input-sourceRevision"><input type="hidden" id="node-input-sourceBinding"><input type="hidden" id="node-input-sourceLabel"><input type="hidden" id="node-input-sourceTargets">
+<div id="panelion-picker" style="border:1px solid var(--red-ui-form-input-border-color,#ccc);border-radius:6px;padding:14px;margin:12px 0">
+  <h4 style="margin-top:0">选择 Panelion 事件</h4>
+  <p style="font-size:12px">使用编排者自己的账号。仅显示有查看和编辑权限的已发布应用。</p>
+  <div class="form-row"><label for="panelion-editor-user">编排账号</label><input id="panelion-editor-user" autocomplete="off"></div>
+  <div class="form-row"><label for="panelion-editor-password">密码</label><input id="panelion-editor-password" type="password" autocomplete="off"></div>
+  <div class="form-row"><button type="button" class="red-ui-button" id="panelion-editor-login">登录并加载应用</button> <button type="button" class="red-ui-button" id="panelion-editor-clear">清除登录</button></div>
+  <div class="form-row"><label for="panelion-editor-app">App</label><select id="panelion-editor-app" style="width:70%" disabled><option value="">请先登录</option></select></div>
+  <div class="form-row"><label for="panelion-editor-page">Page</label><select id="panelion-editor-page" style="width:70%" disabled><option value="">先选择 App</option></select></div>
+  <div class="form-row"><label for="panelion-editor-binding">元件 / 事件</label><select id="panelion-editor-binding" style="width:70%" disabled><option value="">先选择 Page</option></select></div>
+  <div id="panelion-editor-status" role="status" style="font-size:12px;white-space:pre-line"></div>
+  <div id="panelion-editor-target" style="font-size:12px;white-space:pre-line;margin-top:8px"></div>
+</div>
+<p>接收绑定到当前流程的页面事件。业务输入位于 msg.payload，请保留 msg._panelion 用于回复。</p>
+</script>
+<script type="text/html" data-template-name="panelion-reply">
+<div class="form-row"><label for="node-input-name">名称</label><input id="node-input-name"></div>
+<div class="form-row"><label for="node-input-output">输出事件</label><input id="node-input-output"></div>
+<div id="panelion-reply-target" role="status" style="white-space:pre-line;font-size:13px;margin:16px 0"></div>
+<p>将 msg.payload 回复给本次请求。输出事件必须在 Panelion 发布绑定中声明；接收目标由服务端解析。</p>
+</script>
+<script type="text/html" data-help-name="panelion-event"><p>每个流程放置一个事件入口，使用流程 tab 的 ID 作为 Panelion 绑定的 handler。入口需要独立密钥，不能公开给普通浏览器。</p></script>
+<script type="text/html" data-help-name="panelion-reply"><p>返回一个 JSON 对象并结束本次执行。执行上下文不可跨流程使用。</p></script>
+
+<script type="text/javascript">
+var PanelionPicker = (function () {
+  const sessions = new Map();
+  let generation = 0;
+  function close() { generation++; $('#panelion-editor-password').val(''); }
+  function open(node) {
+    const current = ++generation;
+    const status = text => { if(current===generation) $('#panelion-editor-status').text(text); };
+    const target = text => { if(current===generation) $('#panelion-editor-target').text(text); };
+    const connection = () => $('#node-input-connection').val();
+    const selects = {app:$('#panelion-editor-app'),page:$('#panelion-editor-page'),binding:$('#panelion-editor-binding')};
+    let app, page;
+    let selectedConnection=connection();
+    const rows = {app:new Map(),page:new Map(),binding:new Map()};
+    const queries = {}, cursors = {}, versions = {app:0,page:0,binding:0};
+    function clear(level, text) { versions[level]++; selects[level].empty().append($('<option>').val('').text(text)).prop('disabled',true); rows[level].clear(); }
+    function invalidate() {
+      $('#node-input-sourceRestricted').prop('checked',true);
+      for(const key of ['App','Page','Revision','Binding','Label','Targets']) $('#node-input-source'+key).val('');
+      target('');
+    }
+    function session() {
+      const value=sessions.get(connection());
+      if(!value || value.expires<Date.now()) { sessions.delete(connection()); throw new Error('请登录编排账号'); }
+      return value;
+    }
+    async function fetchTargets(query) {
+      const active=session(), id=connection();
+      try {
+        return await $.ajax({url:'panelion/editor/targets',data:{connection:id,...query},headers:{'X-Panelion-Editor-Token':active.token},dataType:'json'});
+      } catch(error) {
+        if(error.status===401 || error.status===403) sessions.delete(id);
+        throw new Error(error.status===409?'应用版本已变化，请重新加载':error.status===404?'目标不可用或没有编辑权限':'资源加载失败，请检查登录和权限');
+      }
+    }
+    async function load(level, query, append) {
+      const id=connection();
+      if(!append) { clear(level,'加载中…'); queries[level]=query; }
+      const version=++versions[level];
+      try {
+        const value=await fetchTargets(query);
+        if(current!==generation || id!==connection() || version!==versions[level]) return;
+        if(!append) selects[level].empty().append($('<option>').val('').text('请选择'));
+        selects[level].find('option[value="__more__"]').remove();
+        for(const row of value.items) {
+          rows[level].set(row.id,row);
+          const text=level==='binding'?row.widgetName+' / '+row.eventName+(row.handler===node.z?'':'（属于其他流程）'):row.name;
+          selects[level].append($('<option>').val(row.id).text(text).prop('disabled',level==='binding' && row.handler!==node.z));
+        }
+        cursors[level]=value.nextCursor;
+        if(value.nextCursor) selects[level].append($('<option>').val('__more__').text('加载更多…'));
+        selects[level].prop('disabled',false);
+        status(value.items.length || append?'已按当前账号权限加载':'没有可用的已发布资源');
+      } catch(error) { if(current===generation && version===versions[level]) { clear(level,'无法加载'); status(error.message); } }
+    }
+    function more(level,value) { if(value!=='__more__') return false; load(level,{...queries[level],cursor:cursors[level]},true); return true; }
+    selects.app.on('change',function(){
+      if(more('app',this.value))return;
+      app=rows.app.get(this.value); invalidate(); clear('page','先选择 App');clear('binding','先选择 Page');
+      if(app)load('page',{appId:app.id,revision:app.revision});
+    });
+    selects.page.on('change',function(){
+      if(more('page',this.value))return;
+      page=rows.page.get(this.value); invalidate();clear('binding','先选择 Page');
+      if(app&&page)load('binding',{appId:app.id,pageId:page.id,revision:app.revision});
+    });
+    selects.binding.on('change',function(){
+      if(more('binding',this.value))return;
+      const binding=rows.binding.get(this.value);invalidate();
+      if(!binding || binding.handler!==node.z)return;
+      $('#node-input-sourceApp').val(binding.appId);$('#node-input-sourcePage').val(binding.pageId);
+      $('#node-input-sourceRevision').val(binding.revision);$('#node-input-sourceBinding').val(binding.id);
+      const label=app.name+' / '+page.name+' / '+binding.widgetName+' · '+binding.eventName;
+      $('#node-input-sourceLabel').val(label);
+      $('#node-input-sourceTargets').val(JSON.stringify(binding.outputs.map(out=>({...out,appName:app.name,pageName:page.name}))));
+      target('来源：'+label+'\n发布版本：'+binding.revision+'\n输入：'+(binding.inputs.join(', ')||'无')+'\n回复：'+binding.outputs.map(out=>out.name+' → '+page.name+' / '+out.widgetName).join('\n'));
+      status('保存后，入口将校验此 App、Page、绑定和发布版本');
+    });
+    $('#panelion-editor-login').on('click',async function(){
+      const id=connection(), username=$('#panelion-editor-user').val(), password=$('#panelion-editor-password').val();
+      $('#panelion-editor-password').val('');
+      if(!id || id==='_ADD_')return status('请先保存连接配置并部署');
+      status('登录中…');$(this).prop('disabled',true);
+      try {
+        const value=await $.ajax({url:'panelion/editor/login',method:'POST',contentType:'application/json',data:JSON.stringify({connection:id,username,password}),dataType:'json'});
+        if(current!==generation || id!==connection())return;
+        const login={token:value.token,username:value.username,expires:Date.now()+600000};
+        sessions.set(id,login);
+        setTimeout(()=>{if(sessions.get(id)===login)sessions.delete(id);},600000);
+        await load('app',{});
+      } catch(error) { status('登录失败，请检查账号、密码和连接'); }
+      finally { if(current===generation)$('#panelion-editor-login').prop('disabled',false); }
+    });
+    $('#panelion-editor-clear').on('click',function(){sessions.delete(connection());clear('app','请先登录');clear('page','先选择 App');clear('binding','先选择 Page');status('已清除本编辑器的登录信息');});
+    $('#node-input-connection').on('change.panelion',function(){if(connection()===selectedConnection)return;selectedConnection=connection();clear('app','请先登录');clear('page','先选择 App');clear('binding','先选择 Page');status('连接已切换，请登录对应服务');});
+    if(node.sourceLabel) target('已保存来源：'+node.sourceLabel+'\n发布版本：'+node.sourceRevision);
+    const active=sessions.get(connection());
+    if(active&&active.expires>Date.now()){$('#panelion-editor-user').val(active.username);load('app',{});}
+  }
+  function reply(node) {
+    function show() {
+      let entry;
+      RED.nodes.eachNode(candidate=>{if(candidate.type==='panelion-event'&&candidate.z===node.z)entry=candidate;});
+      const element=$('#panelion-reply-target');
+      if(!entry || !entry.sourceRestricted || !entry.sourceBinding)return element.text('先在同一流程的事件节点选择发布绑定，即可显示回复目标。');
+      let outputs=[];
+      try { outputs=JSON.parse(entry.sourceTargets||'[]'); } catch(_) { /* Older flow metadata. */ }
+      const selected=outputs.find(out=>out.name===$('#node-input-output').val());
+      if(!selected)return element.text('此输出未在所选绑定中声明，请重新选择事件绑定或填写已声明的输出名。');
+      element.text('回复本次请求\nApp：'+selected.appName+'\nPage：'+selected.pageName+'\n元件：'+selected.widgetName+'\n输出：'+selected.name+'\n发布版本：'+entry.sourceRevision);
+    }
+    $('#node-input-output').on('input.panelion',show);show();
+  }
+  return {open,close,reply};
+})();
+</script>

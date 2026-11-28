@@ -17,6 +17,13 @@ import jakarta.persistence.Id;
 @Data
 public class PageRouteClient {
 
+    // Published execution configuration; draft edits must not alter a running binding.
+    private String handler;
+    private Boolean enabled;
+    @jakarta.persistence.Column(columnDefinition = "text")
+    private String dataString;
+
+
     /**
      * 唯一标识id
      */

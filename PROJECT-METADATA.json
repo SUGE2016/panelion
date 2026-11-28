@@ -86,6 +86,15 @@
         "python3 -m pip install -r requirements.lock.txt",
         "sh run.sh"
       ]
+    },
+    {
+      "module": "integrations/node-red",
+      "version": "0.1.0",
+      "license": "ECNU custom source license",
+      "license_file": "LICENSE.zh-CN.md",
+      "entrypoints": [
+        "npm test"
+      ]
     }
   ],
   "node_toolchain": {

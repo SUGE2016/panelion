@@ -24,7 +24,10 @@ jobs:
           toolchain: '1.98.1'
       - run: python -m pip install -r requirements-dev.txt
       - run: python -m playwright install --with-deps chromium
+      - run: npm install --prefix "$RUNNER_TEMP/panelion-node-red" --no-audit --no-fund node-red@5.0.10
       - run: python scripts/check.py
+        env:
+          NODE_RED_SCRIPT: ${{ runner.temp }}/panelion-node-red/node_modules/node-red/red.js
   desktop-native:
     runs-on: ubuntu-24.04
     timeout-minutes: 30

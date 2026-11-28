@@ -1,0 +1,416 @@
+package com.cloume.maps.flexibleKanban.workflow.routing;
+
+import static com.cloume.maps.flexibleKanban.workflow.routing.RequestContext.*;
+
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONObject;
+import com.cloume.maps.flexibleKanban.dao.*;
+import com.cloume.maps.flexibleKanban.model.client.*;
+import com.cloume.maps.flexibleKanban.security.AccessTokenDenylist;
+import com.cloume.maps.flexibleKanban.security.access.AppAccess;
+import com.cloume.maps.flexibleKanban.service.AuthTokenService;
+import com.cloume.maps.flexibleKanban.utils.JwtUtil;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+
+import jakarta.annotation.PostConstruct;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestTemplate;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.*;
+import java.util.*;
+
+import javax.sql.DataSource;
+
+@Service
+public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
+    private final AppAccess access;
+    private final AppClientRepository apps;
+    private final PageClientRepository pages;
+    private final PageRouteClientRepository bindings;
+    private final PanelForPageClientRepository panels;
+    private final PanelWidgetRelationClientRepository widgets;
+    private final UserRepository users;
+    private final JwtUtil jwt;
+    private final AccessTokenDenylist denylist;
+    private final JdbcTemplate jdbc;
+    private final JdbcReplyStore store;
+    final ReplyRouter router;
+    private final RestTemplate http;
+    private final ObjectMapper canonical =
+            new ObjectMapper().enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
+
+    @Value("${kanban.workflow.routing.engine-user:nodered}")
+    private String engineUser;
+
+    @Value("${kanban.workflow.nodered.start-url:}")
+    private String startUrl;
+
+    @Value("${kanban.workflow.nodered.token:}")
+    private String startToken;
+
+    public ScopedWorkflowService(
+            AppAccess access,
+            AppClientRepository apps,
+            PageClientRepository pages,
+            PageRouteClientRepository bindings,
+            PanelForPageClientRepository panels,
+            PanelWidgetRelationClientRepository widgets,
+            UserRepository users,
+            JwtUtil jwt,
+            AccessTokenDenylist denylist,
+            JdbcTemplate jdbc,
+            DataSource source,
+            RestTemplate http) {
+        this.access = access;
+        this.apps = apps;
+        this.pages = pages;
+        this.bindings = bindings;
+        this.panels = panels;
+        this.widgets = widgets;
+        this.users = users;
+        this.jwt = jwt;
+        this.denylist = denylist;
+        this.jdbc = jdbc;
+        this.http = http;
+        store = new JdbcReplyStore(source);
+        router =
+                new ReplyRouter(
+                        store,
+                        new PublishedReplyPolicy(this),
+                        (identity, subscription, frame) -> {},
+                        Clock.systemUTC());
+    }
+
+    @PostConstruct
+    public void initialize() {
+        store.initialize();
+        jdbc.execute(
+                "CREATE TABLE IF NOT EXISTS workflow_subscription (id VARCHAR(128) PRIMARY KEY,"
+                    + " subject VARCHAR(128) NOT NULL, session_key VARCHAR(256) NOT NULL, app_id"
+                    + " VARCHAR(128) NOT NULL, page_id VARCHAR(128) NOT NULL, revision VARCHAR(128)"
+                    + " NOT NULL, expires_at BIGINT NOT NULL, revoked INTEGER NOT NULL DEFAULT 0)");
+        jdbc.execute(
+                "CREATE TABLE IF NOT EXISTS workflow_dispatch (execution_id VARCHAR(128) PRIMARY"
+                        + " KEY, state VARCHAR(32) NOT NULL)");
+    }
+
+    public Identity identity(String authorization) {
+        String token = AuthTokenService.stripBearer(authorization);
+        return new Identity(access.current().getName(), jwt.revokeKey(token));
+    }
+
+    public Subscription subscribe(String authorization, String appId, String pageId) {
+        Identity actor = identity(authorization);
+        String revision = revision(appId);
+        Target target = new Target(appId, pageId, "_page", revision);
+        if (!allowed(actor, target, "read")) AppAccess.deny();
+        Instant expiry =
+                jwt.parseSigned(AuthTokenService.stripBearer(authorization))
+                        .getExpiration()
+                        .toInstant();
+        if (expiry.isAfter(Instant.now().plusSeconds(3600)))
+            expiry = Instant.now().plusSeconds(3600);
+        Subscription sub = new Subscription(UUID.randomUUID().toString(), actor, target, expiry);
+        jdbc.update(
+                "INSERT INTO"
+                    + " workflow_subscription(id,subject,session_key,app_id,page_id,revision,expires_at)"
+                    + " VALUES(?,?,?,?,?,?,?)",
+                sub.id(),
+                actor.subject(),
+                actor.sessionId(),
+                appId,
+                pageId,
+                revision,
+                expiry.toEpochMilli());
+        return sub;
+    }
+
+    public Subscription subscription(Identity actor, String id) {
+        List<Subscription> rows =
+                jdbc.query(
+                        "SELECT * FROM workflow_subscription WHERE id=?",
+                        (rs, n) ->
+                                new Subscription(
+                                        rs.getString("id"),
+                                        new Identity(
+                                                rs.getString("subject"),
+                                                rs.getString("session_key")),
+                                        new Target(
+                                                rs.getString("app_id"),
+                                                rs.getString("page_id"),
+                                                "_page",
+                                                rs.getString("revision")),
+                                        Instant.ofEpochMilli(rs.getLong("expires_at"))),
+                        id);
+        if (rows.size() != 1 || !active(actor, rows.get(0))) AppAccess.deny();
+        return rows.get(0);
+    }
+
+    public void close(Identity actor, String id) {
+        Subscription sub = subscription(actor, id);
+        jdbc.update("UPDATE workflow_subscription SET revoked=1 WHERE id=?", sub.id());
+    }
+
+    public String revision(String appId) {
+        AppClient app =
+                apps.findById(appId)
+                        .orElseThrow(() -> error(HttpStatus.NOT_FOUND, "App unavailable"));
+        if (Boolean.TRUE.equals(app.getIsRemoved())
+                || !Boolean.TRUE.equals(app.getIsRelease())
+                || app.getReleaseVersion() == null)
+            throw error(HttpStatus.CONFLICT, "Publish and enable the App first");
+        return app.getReleaseVersion().toString();
+    }
+
+    @Override
+    public boolean allowed(Identity actor, Target target, String operation) {
+        if (denylist.isRevoked(actor.sessionId()) || users.findByUserName(actor.subject()) == null)
+            return false;
+        if (!"admin".equals(actor.subject())
+                && !access.allows(
+                        actor.subject(), target.appId(), AppAccess.Operation.valueOf(operation)))
+            return false;
+        try {
+            if (!revision(target.appId()).equals(target.revision())) return false;
+        } catch (ResponseStatusException unavailable) {
+            return false;
+        }
+        MapsPageClient page = pages.findById(target.pageId()).orElse(null);
+        if (page == null
+                || Boolean.TRUE.equals(page.getIsRemoved())
+                || Boolean.TRUE.equals(page.getDisabled())
+                || !target.appId().equals(page.getAppId())) return false;
+        return target.widgetId().equals("_page") || hasWidget(target.pageId(), target.widgetId());
+    }
+
+    private boolean hasWidget(String pageId, String widgetId) {
+        for (PanelForPageClient panel : panels.findAllByPageIdAndIsRemovedFalse(pageId)) {
+            for (PanelWidgetRelationClient widget : widgets.findAllByPanelId(panel.getId())) {
+                if (!Boolean.TRUE.equals(widget.getIsRemoved()) && widgetId.equals(widget.getId()))
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public boolean active(Identity actor, Subscription sub) {
+        if (!actor.equals(sub.identity())
+                || !Instant.now().isBefore(sub.expiresAt())
+                || denylist.isRevoked(actor.sessionId())) return false;
+        Integer count =
+                jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM workflow_subscription WHERE id=? AND subject=? AND"
+                                + " session_key=? AND app_id=? AND page_id=? AND revision=? AND"
+                                + " revoked=0 AND expires_at>?",
+                        Integer.class,
+                        sub.id(),
+                        actor.subject(),
+                        actor.sessionId(),
+                        sub.page().appId(),
+                        sub.page().pageId(),
+                        sub.page().revision(),
+                        System.currentTimeMillis());
+        return count != null && count == 1;
+    }
+
+    @Override
+    public PublishedReplyPolicy.Binding publishedBinding(
+            Identity actor, Target source, String bindingId, String bindingRevision) {
+        if (!allowed(actor, source, "execute")) return null;
+        PageRouteClient binding = bindings.findById(bindingId).orElse(null);
+        if (binding == null
+                || Boolean.TRUE.equals(binding.getIsRemoved())
+                || Boolean.FALSE.equals(binding.getEnabled())
+                || binding.getHandler() == null
+                || !source.appId().equals(binding.getAppId())
+                || !source.pageId().equals(binding.getFromPageId())
+                || !source.widgetId().equals(binding.getWidgetId())
+                || !bindingRevision.equals(source.revision() + ":" + binding.getId())) return null;
+        JSONObject data = JSON.parseObject(binding.getDataString());
+        JSONObject outputs = data == null ? null : data.getJSONObject("outputs");
+        if (outputs == null || outputs.isEmpty() || outputs.size() > 64) return null;
+        Map<String, Target> targets = new HashMap<>();
+        for (String name : outputs.keySet()) {
+            String widget = outputs.getString(name);
+            if (!hasWidget(source.pageId(), widget)) return null;
+            targets.put(
+                    name, new Target(source.appId(), source.pageId(), widget, source.revision()));
+        }
+        return new PublishedReplyPolicy.Binding(
+                bindingId, binding.getEventName(), bindingRevision, source, targets);
+    }
+
+    @Override
+    public boolean validOutput(PublishedReplyPolicy.Binding binding, String output, String json) {
+        // Initial contract accepts JSON objects only; domain schemas remain owned by the flow.
+        try {
+            return JSON.parse(json) instanceof JSONObject;
+        } catch (RuntimeException invalid) {
+            return false;
+        }
+    }
+
+    public record Start(
+            String subscriptionId, String bindingId, String clientRequestId, JSONObject data) {}
+
+    public synchronized Map<String, Object> start(Identity actor, Start input) {
+        requireId(input.clientRequestId());
+        Subscription sub = subscription(actor, input.subscriptionId());
+        PageRouteClient binding =
+                bindings.findById(input.bindingId())
+                        .orElseThrow(() -> error(HttpStatus.NOT_FOUND, "Binding unavailable"));
+        Target source =
+                new Target(
+                        sub.page().appId(),
+                        sub.page().pageId(),
+                        binding.getWidgetId(),
+                        sub.page().revision());
+        String bindingRevision = source.revision() + ":" + binding.getId();
+        PublishedReplyPolicy.Binding resolved =
+                publishedBinding(actor, source, binding.getId(), bindingRevision);
+        if (resolved == null) AppAccess.deny();
+        JSONObject data = input.data() == null ? new JSONObject() : input.data();
+        String serialized;
+        try {
+            serialized = canonical.writeValueAsString(data);
+        } catch (java.io.IOException ex) {
+            throw error(HttpStatus.BAD_REQUEST, "Invalid input");
+        }
+        if (serialized.getBytes(StandardCharsets.UTF_8).length > 65536)
+            throw error(HttpStatus.PAYLOAD_TOO_LARGE, "Input too large");
+        String requestId = hash(actor.subject() + "\n" + sub.id() + "\n" + input.clientRequestId());
+        String fingerprint = hash(binding.getId() + "\n" + bindingRevision + "\n" + serialized);
+        RequestContext previous = store.findRequest(requestId);
+        if (previous != null) {
+            if (!previous.inputDigest().equals(fingerprint))
+                throw error(HttpStatus.CONFLICT, "Idempotency key reused with different input");
+            return receipt(previous);
+        }
+        if (startUrl == null || startUrl.isBlank() || users.findByUserName(engineUser) == null)
+            throw error(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Configure workflow endpoint and engine account");
+        URI uri = URI.create(startUrl);
+        if (!Set.of("http", "https").contains(uri.getScheme()) || uri.getUserInfo() != null)
+            throw error(HttpStatus.SERVICE_UNAVAILABLE, "Invalid configured workflow endpoint");
+        Instant deadline = Instant.now().plusSeconds(300);
+        if (deadline.isAfter(sub.expiresAt())) deadline = sub.expiresAt();
+        RequestContext context =
+                new RequestContext(
+                        requestId,
+                        UUID.randomUUID().toString(),
+                        actor,
+                        sub,
+                        source,
+                        binding.getId(),
+                        binding.getEventName(),
+                        bindingRevision,
+                        resolved.outputs(),
+                        deadline,
+                        fingerprint);
+        ReplyRouter.Dispatch dispatch;
+        try {
+            dispatch = router.register(context, engineUser);
+        } catch (ReplyRouter.Rejected conflict) {
+            previous = store.findRequest(requestId);
+            if (previous != null && previous.inputDigest().equals(fingerprint))
+                return receipt(previous);
+            throw conflict;
+        }
+        jdbc.update(
+                "INSERT INTO workflow_dispatch(execution_id,state) VALUES(?,?)",
+                context.executionId(),
+                "dispatching");
+        JSONObject payload = new JSONObject();
+        payload.put("contractVersion", "2");
+        payload.put("handler", binding.getHandler());
+        payload.put(
+                "source",
+                Map.of(
+                        "appId",
+                        source.appId(),
+                        "pageId",
+                        source.pageId(),
+                        "widgetId",
+                        source.widgetId(),
+                        "revision",
+                        source.revision(),
+                        "bindingId",
+                        binding.getId()));
+        payload.put("executionId", context.executionId());
+        payload.put("requestId", context.requestId());
+        payload.put("data", data);
+        payload.put("callbackKey", dispatch.capability());
+        payload.put("outputs", resolved.outputs().keySet());
+        payload.put("deadline", context.deadline().toString());
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        if (startToken != null && !startToken.isBlank()) headers.setBearerAuth(startToken);
+        try {
+            http.postForEntity(
+                    startUrl, new HttpEntity<>(payload.toJSONString(), headers), String.class);
+            jdbc.update(
+                    "UPDATE workflow_dispatch SET state='accepted' WHERE execution_id=?",
+                    context.executionId());
+        } catch (RuntimeException failed) {
+            jdbc.update(
+                    "UPDATE workflow_dispatch SET state='unknown' WHERE execution_id=?",
+                    context.executionId());
+        }
+        return receipt(context);
+    }
+
+    private Map<String, Object> receipt(RequestContext context) {
+        List<String> states =
+                jdbc.queryForList(
+                        "SELECT state FROM workflow_dispatch WHERE execution_id=?",
+                        String.class,
+                        context.executionId());
+        String state = states.size() == 1 ? states.get(0) : "unknown";
+        return Map.of(
+                "requestId",
+                context.requestId(),
+                "executionId",
+                context.executionId(),
+                "state",
+                state,
+                "subscriptionId",
+                context.subscription().id(),
+                "deadline",
+                context.deadline().toString());
+    }
+
+    public List<ReplyRouter.Frame> results(
+            Identity actor, String subscription, String execution, long after) {
+        return router.replay(actor, subscription, execution, after, 100);
+    }
+
+    public ReplyRouter.Frame callback(String execution, String key, ReplyRouter.Result result) {
+        return router.accept(execution, access.current().getName(), key, result);
+    }
+
+    private static String hash(String text) {
+        try {
+            return HexFormat.of()
+                    .formatHex(
+                            MessageDigest.getInstance("SHA-256")
+                                    .digest(text.getBytes(StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
+    private static ResponseStatusException error(HttpStatus code, String text) {
+        return new ResponseStatusException(code, text);
+    }
+}

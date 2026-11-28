@@ -2,6 +2,7 @@
  * 框架无关宿主。元件只走 window.widgetHost，不碰 Vue.prototype。
  */
 import { getPageId } from "./pageSession";
+import { runScopedWorkflow } from "./scopedWorkflow";
 
 function busKey(event) {
   if (!event || typeof event !== "object") return "";
@@ -120,6 +121,25 @@ export function installHost({ Vue, store, widget, bus, runtimeBase }) {
     const ax = widget && widget.service;
     if (!ax || !pageId) {
       toast(Vue, !ax ? "宿主 service 未就绪" : "未绑定页面，无法提交");
+      return;
+    }
+    if (binding.scoped) {
+      const appId = target.appId || appInfo.id || "";
+      runScopedWorkflow({
+        appId, pageId, bindingId: binding.id, data: collected.data,
+        onResult(frame) {
+          if (getPageId() !== pageId) return;
+          const recipient = frame.target.widgetId;
+          const output = frame.result.output;
+          if (!host.listeners(output).includes(recipient)) return;
+          const data = JSON.parse(frame.result.json);
+          const port = host.listenPort(recipient);
+          bus.$emit(recipient + "_" + port, data);
+          if (port !== output) bus.$emit(recipient + "_" + output, data);
+        },
+      }).catch(error => {
+        if (error.name !== "AbortError") toast(Vue, error.message);
+      });
       return;
     }
     // 元件不能直接打接口；宿主内部代提交 event，这是唯一的 HTTP 出口

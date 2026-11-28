@@ -104,7 +104,7 @@ export default {
         return service({
             url: `${prefix}/app/event`,
             method: 'get',
-            params,
+            params: { ...params, published: true },
         })
     },
 

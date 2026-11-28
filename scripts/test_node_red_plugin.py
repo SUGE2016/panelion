@@ -1,0 +1,414 @@
+"""Viewer -> real Node-RED plugin -> scoped callback -> Viewer, in controlled mode."""
+
+import functools
+import http.client
+import http.server
+import json
+import os
+from pathlib import Path
+import secrets
+import threading
+import time
+import urllib.request
+from playwright.sync_api import expect, sync_playwright
+from service_fixture import ROOT, ServiceFixture, free_port
+
+
+def main():
+    script = os.environ.get("NODE_RED_SCRIPT")
+    if not script or not Path(script).is_file():
+        raise RuntimeError("Set NODE_RED_SCRIPT to an installed Node-RED red.js")
+    port = free_port()
+    ingress = secrets.token_urlsafe(24)
+    env = {
+        "KANBAN_ACCESS_MODE": "controlled",
+        "KANBAN_WORKFLOW_TYPE": "nodered",
+        "KANBAN_WORKFLOW_START_URL": f"http://127.0.0.1:{port}/panelion/execute",
+        "KANBAN_WORKFLOW_TOKEN": ingress,
+        "KANBAN_WORKFLOW_BASE_URL": f"http://127.0.0.1:{port}/red",
+    }
+    with ServiceFixture(env) as service:
+        admin = service.login()["access_token"]
+
+        def call(path, method="GET", body=None):
+            status, value = service.call(path, method, body, admin)
+            assert status == 200, (path, status)
+            if "code" in value:
+                assert value["code"] == 0, (path, value)
+                return value.get("result")
+            return value
+
+        for username in ("alice", "designer", "nodered"):
+            call("/auth/register", "POST", {"userName": username, "passWord": service.password})
+        executor = service.login("nodered")["access_token"]
+        runtime = service.directory / "node-red"
+        runtime.mkdir()
+        flows = [
+            {"id": "double", "type": "tab", "label": "Double quantity"},
+            {"id": "conn", "type": "panelion-connection", "baseUrl": service.base},
+            {
+                "id": "event",
+                "z": "double",
+                "type": "panelion-event",
+                "connection": "conn",
+                "wires": [["calculate"]],
+            },
+            {
+                "id": "calculate",
+                "z": "double",
+                "type": "function",
+                "name": "Double",
+                "func": "msg.payload={value:Number(msg.payload.quantity)*2}; return msg;",
+                "outputs": 1,
+                "wires": [["reply"]],
+            },
+            {
+                "id": "reply",
+                "z": "double",
+                "type": "panelion-reply",
+                "output": "calculated",
+                "wires": [],
+            },
+        ]
+        for flow in flows:
+            if flow.get("z") == "double":
+                flow.update(x={"event": 180, "calculate": 420, "reply": 660}[flow["id"]], y=180)
+        (runtime / "flows.json").write_text(json.dumps(flows))
+        (runtime / "flows_cred.json").write_text(
+            json.dumps({"conn": {"token": executor, "ingress": ingress}})
+        )
+        settings = {
+            "uiPort": port,
+            "uiHost": "127.0.0.1",
+            "httpAdminRoot": "/red",
+            "httpNodeRoot": "/",
+            "userDir": str(runtime),
+            "flowFile": "flows.json",
+            "nodesDir": str(ROOT / "integrations/node-red"),
+            "credentialSecret": False,
+            "editorTheme": {"tours": False},
+            "logging": {"console": {"level": "info"}},
+        }
+        (runtime / "settings.js").write_text("module.exports=" + json.dumps(settings) + ";")
+        process = service.start_process(
+            [
+                os.environ.get("NODE_BIN", "node"),
+                script,
+                "--settings",
+                str(runtime / "settings.js"),
+            ],
+            "node-red",
+        )
+        for _ in range(120):
+            if process.poll() is not None:
+                raise RuntimeError("Node-RED exited")
+            if "Started flows" in (service.directory / "node-red.log").read_text(errors="replace"):
+                break
+            time.sleep(0.25)
+        else:
+            raise TimeoutError("Node-RED startup timed out")
+        boundary = "panelion-" + secrets.token_hex(8)
+        body = (
+            f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="probe.js"\r\nContent-Type: application/javascript\r\n\r\n'.encode()
+            + (ROOT / "scripts/fixtures/reply-probe.js").read_bytes()
+            + f"\r\n--{boundary}--\r\n".encode()
+        )
+        upload = urllib.request.Request(
+            service.base + "/file?fileType=script",
+            data=body,
+            method="PUT",
+            headers={
+                "Authorization": "Bearer " + admin,
+                "Content-Type": "multipart/form-data; boundary=" + boundary,
+            },
+        )
+        with urllib.request.urlopen(upload, timeout=20) as response:
+            src = json.load(response)["result"]["src"]
+        group = call("/widgetGroups", "POST", {"name": "Workflow"})
+        widget = call(
+            "/widgets/create",
+            "POST",
+            {
+                "name": "Probe",
+                "widgetName": "Probe",
+                "groupId": group["id"],
+                "groupName": "Workflow",
+                "src": src,
+                "propertiesString": "{}",
+                "eventsString": json.dumps(
+                    {"emits": [{"name": "calculate"}], "listens": [{"name": "in"}]}
+                ),
+                "metaString": json.dumps(
+                    {"format": "custom-element", "runtime": "vue2", "tag": "panelion-reply-probe"}
+                ),
+            },
+        )
+        app = call("/app", "POST", {"name": "Scoped workflow", "stats": {}})
+        page = call(
+            "/pages",
+            "POST",
+            {
+                "appId": app["id"],
+                "name": "Calculate",
+                "title": "Calculate",
+                "path": "Calculate",
+                "disabled": False,
+                "styles": {},
+                "options": {},
+                "navcomponent": {},
+            },
+        )
+        panels = call("/panels?type=0&view=list&idType=page&id=" + page["id"])
+        panel = next(p for p in panels if p["parentCode"] is not None and "_back" not in p["code"])
+        placed = call(
+            "/widgets",
+            "POST",
+            {
+                "widgetId": widget["id"],
+                "widgetName": "Probe_0",
+                "panelId": panel["id"],
+                "index": 0,
+                "data": {},
+            },
+        )
+        call(
+            "/widgets",
+            "PUT",
+            {
+                "widgetId": placed["id"],
+                "panelId": panel["id"],
+                "index": 0,
+                "data": {"listenEvent": "calculated"},
+            },
+        )
+        binding = call(
+            "/app/event",
+            "POST",
+            {
+                "handler": "double",
+                "eventName": "calculate",
+                "enabled": True,
+                "target": {"appId": app["id"], "pageId": page["id"], "widgetId": placed["id"]},
+                "data": {
+                    "inputs": {"quantity": placed["id"]},
+                    "outputs": {"calculated": placed["id"]},
+                },
+            },
+        )
+        call("/app?appId=" + app["id"], "PUT", {**app, "homeUrl": page["id"]})
+        call("/app/publishApp", "POST", {"id": app["id"]})
+        app.update(isRelease=True, homeUrl=page["id"])
+        call("/app?appId=" + app["id"], "PUT", app)
+        call("/api/access/apps/" + app["id"] + "/grants/alice", "PUT", ["read", "execute"])
+        call("/api/access/apps/" + app["id"] + "/grants/designer", "PUT", ["read", "edit"])
+        dist = Path(os.environ.get("KANBAN_VIEWER_DIST", ROOT / "maps-flexible-kanban-viewer/dist"))
+
+        class Handler(http.server.SimpleHTTPRequestHandler):
+            def log_message(self, *_args):
+                pass
+
+            def proxy(self):
+                connection = http.client.HTTPConnection("127.0.0.1", service.port, timeout=20)
+                try:
+                    data = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+                    headers = {
+                        k: v
+                        for k, v in self.headers.items()
+                        if k.lower() not in {"host", "connection"}
+                    }
+                    connection.request(self.command, self.path, body=data or None, headers=headers)
+                    response = connection.getresponse()
+                    self.send_response(response.status)
+                    for key, value in response.getheaders():
+                        if key.lower() not in {"transfer-encoding", "connection"}:
+                            self.send_header(key, value)
+                    self.end_headers()
+                    while True:
+                        chunk = response.read1(65536)
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                        self.wfile.flush()
+                except (
+                    BrokenPipeError,
+                    TimeoutError,
+                    ConnectionResetError,
+                    http.client.IncompleteRead,
+                ):
+                    pass
+                finally:
+                    connection.close()
+
+            def do_GET(self):
+                if self.path.startswith("/flexible-kanban/"):
+                    self.proxy()
+                else:
+                    super().do_GET()
+
+            do_POST = proxy
+            do_PUT = proxy
+            do_DELETE = proxy
+
+        server = http.server.ThreadingHTTPServer(
+            ("127.0.0.1", 0), functools.partial(Handler, directory=str(dist))
+        )
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    errors = []
+                    views = []
+                    editor = browser.new_context(
+                        locale="zh-CN", viewport={"width": 1440, "height": 1100}
+                    ).new_page()
+                    editor.on(
+                        "pageerror",
+                        lambda error: (errors.append(error.stack), print(error.stack, flush=True)),
+                    )
+                    editor.goto(f"http://127.0.0.1:{port}/red/")
+                    editor.get_by_role("button", name="No, do not enable notifications").click(
+                        timeout=20000
+                    )
+                    editor.locator(".red-ui-shade:visible").wait_for(state="hidden")
+                    editor.locator("#event rect.red-ui-flow-node").dblclick()
+                    editor.locator("#panelion-editor-user").fill("alice")
+                    editor.locator("#panelion-editor-password").fill("wrong-password")
+                    editor.get_by_role("button", name="登录并加载应用").click()
+                    expect(editor.locator("#panelion-editor-status")).to_contain_text(
+                        "登录失败", timeout=15000
+                    )
+                    editor.locator("#panelion-editor-password").fill(service.password)
+                    editor.get_by_role("button", name="登录并加载应用").click()
+                    expect(editor.locator("#panelion-editor-status")).to_contain_text(
+                        "没有可用", timeout=15000
+                    )
+                    editor.locator("#panelion-editor-user").fill("designer")
+                    editor.locator("#panelion-editor-password").fill(service.password)
+                    editor.get_by_role("button", name="登录并加载应用").click()
+                    expect(editor.locator("#panelion-editor-app")).to_contain_text(
+                        "Scoped workflow", timeout=15000
+                    )
+                    editor.locator("#panelion-editor-app").select_option(app["id"])
+                    expect(editor.locator("#panelion-editor-page")).to_contain_text("Calculate")
+                    editor.locator("#panelion-editor-page").select_option(page["id"])
+                    expect(editor.locator("#panelion-editor-binding")).to_contain_text("calculate")
+                    editor.locator("#panelion-editor-binding").select_option(binding["id"])
+                    expect(editor.locator("#panelion-editor-target")).to_contain_text(
+                        "calculated → Calculate / Probe_0"
+                    )
+                    expect(editor.locator("#panelion-editor-password")).to_have_value("")
+                    editor.get_by_role("button", name="完成", exact=True).click()
+                    expect(editor.locator("#dialog-form")).not_to_be_visible()
+                    with editor.expect_response(
+                        lambda response: response.url.endswith("/red/flows")
+                        and response.request.method == "POST"
+                    ) as deployed:
+                        editor.locator("#red-ui-header-button-deploy").click()
+                    assert deployed.value.ok
+                    expect(editor.get_by_text("部署成功", exact=True)).to_be_visible()
+                    editor.locator(".red-ui-shade:visible").wait_for(state="hidden")
+                    editor.locator("#event rect.red-ui-flow-node").dblclick()
+                    expect(editor.locator("#panelion-editor-app")).to_contain_text(
+                        "Scoped workflow", timeout=15000
+                    )
+                    expect(editor.locator("#panelion-editor-password")).to_have_value("")
+                    editor.get_by_role("button", name="取消", exact=True).click()
+                    expect(editor.locator("#dialog-form")).not_to_be_visible()
+
+                    editor.locator(".red-ui-shade:visible").wait_for(state="hidden")
+                    editor.locator("#reply rect.red-ui-flow-node").dblclick()
+                    expect(editor.locator("#panelion-reply-target")).to_contain_text(
+                        "App：Scoped workflow"
+                    )
+                    expect(editor.locator("#panelion-reply-target")).to_contain_text(
+                        "Page：Calculate"
+                    )
+                    expect(editor.locator("#panelion-reply-target")).to_contain_text(
+                        "元件：Probe_0"
+                    )
+                    editor.locator("#node-input-output").fill("undeclared")
+                    expect(editor.locator("#panelion-reply-target")).to_contain_text(
+                        "未在所选绑定中声明"
+                    )
+                    editor.get_by_role("button", name="取消", exact=True).click()
+                    expect(editor.locator("#dialog-form")).not_to_be_visible()
+                    with urllib.request.urlopen(f"http://127.0.0.1:{port}/red/flows") as response:
+                        exported = response.read().decode()
+                    for secret in (service.password, executor, ingress):
+                        assert secret not in exported
+                    exported_nodes = json.loads(exported)
+                    assert (
+                        next(row for row in exported_nodes if row["id"] == "event")["sourceBinding"]
+                        == binding["id"]
+                    )
+                    print(
+                        "PASS: real editor personal login, read-only empty state, App/Page/event selection, output target, scoped deploy and credential-free flow export",
+                        flush=True,
+                    )
+                    for _ in range(2):
+                        context = browser.new_context(viewport={"width": 1440, "height": 1000})
+                        view = context.new_page()
+                        view.on("pageerror", lambda error: errors.append(str(error)))
+                        view.goto(f"http://127.0.0.1:{server.server_port}/#/login")
+                        view.get_by_placeholder("用户名", exact=True).fill("alice")
+                        view.get_by_placeholder("密码", exact=True).fill(service.password)
+                        view.get_by_role("button", name="登录", exact=True).click()
+                        view.get_by_text("Scoped workflow", exact=True).click(timeout=30000)
+                        try:
+                            expect(view.locator("panelion-reply-probe")).to_be_visible(
+                                timeout=15000
+                            )
+                        except AssertionError:
+                            print(
+                                "PAGE",
+                                view.url,
+                                view.locator("body").inner_text()[:3000],
+                                "ERRORS",
+                                errors,
+                                flush=True,
+                            )
+                            raise
+                        views.append(view)
+                    views[0].get_by_role("button", name="Calculate", exact=True).click()
+                    try:
+                        expect(views[0].get_by_label("Result", exact=True)).to_have_text(
+                            "14", timeout=15000
+                        )
+                    except AssertionError:
+                        print(
+                            "NODE-RED",
+                            (service.directory / "node-red.log").read_text()[-4000:],
+                            flush=True,
+                        )
+                        print("BODY", views[0].locator("body").inner_text()[-1500:], flush=True)
+                        raise
+                    expect(views[1].get_by_label("Result", exact=True)).to_have_text("Waiting")
+                    views[1].get_by_label("Quantity", exact=True).fill("3")
+                    views[1].get_by_role("button", name="Calculate", exact=True).click()
+                    expect(views[1].get_by_label("Result", exact=True)).to_have_text(
+                        "6", timeout=15000
+                    )
+                    expect(views[0].get_by_label("Result", exact=True)).to_have_text("14")
+                    views[0].get_by_label("Quantity", exact=True).fill("9")
+                    views[0].get_by_role("button", name="Calculate", exact=True).click()
+                    expect(views[0].get_by_label("Result", exact=True)).to_have_text(
+                        "18", timeout=15000
+                    )
+                    expect(views[1].get_by_label("Result", exact=True)).to_have_text("6")
+                    assert not errors, errors
+                    print(
+                        "PASS: controlled Viewer -> real Node-RED Event/Reply plugin -> scoped callback/SSE; two browser contexts do not cross-update",
+                        flush=True,
+                    )
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=5)
+
+
+if __name__ == "__main__":
+    main()

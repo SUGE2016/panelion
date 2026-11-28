@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def read_json(path):
-    return json.loads(path.read_text())
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def main():
@@ -35,7 +35,7 @@ def main():
         package = read_json(path)
         assert package.get("private") is True, path
         assert package["repository"]["url"] == "git+" + metadata["public_repository"] + ".git"
-        assert package["repository"]["directory"] == str(path.parent.relative_to(ROOT))
+        assert package["repository"]["directory"] == path.parent.relative_to(ROOT).as_posix()
         assert package["license"] == "SEE LICENSE IN LICENSE.zh-CN.md", path
         assert (path.parent / "LICENSE.zh-CN.md").read_bytes() == original_license
         assert package["packageManager"] == "npm@" + metadata["node_toolchain"]["npm"]
@@ -89,7 +89,10 @@ def main():
     assert pom.findtext("m:developers/m:developer/m:name", namespaces=ns) == "HQIT"
     for icon in read_json(desktop / "src-tauri/tauri.conf.json")["bundle"]["icon"]:
         assert (desktop / "src-tauri" / icon).is_file(), icon
-    print("PASS: metadata for 9 modules, 5 npm manifests, locks, licenses and widget entries")
+    print(
+        f"PASS: metadata for {len(metadata['modules'])} modules, "
+        f"{sum(path.exists() for path in package_paths)} npm manifests, locks, licenses and widget entries"
+    )
 
 
 if __name__ == "__main__":

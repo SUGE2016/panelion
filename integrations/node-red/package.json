@@ -1,0 +1,30 @@
+{
+  "name": "node-red-contrib-panelion",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Scoped Panelion events and replies for Node-RED",
+  "license": "SEE LICENSE IN LICENSE.zh-CN.md",
+  "engines": {
+    "node": ">=22.9.0"
+  },
+  "packageManager": "npm@11.19.1",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SUGE2016/panelion.git",
+    "directory": "integrations/node-red"
+  },
+  "node-red": {
+    "nodes": {
+      "panelion": "panelion.js"
+    }
+  },
+  "scripts": {
+    "test": "node --test test/*.test.cjs"
+  },
+  "files": [
+    "panelion.js",
+    "panelion.html",
+    "LICENSE.zh-CN.md",
+    "README.md"
+  ]
+}

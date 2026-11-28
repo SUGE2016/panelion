@@ -32,6 +32,9 @@ import java.util.List;
 public class AppServiceImpl implements IAppService {
 
     @Autowired
+    private com.cloume.maps.flexibleKanban.security.access.AppAccess appAccess;
+
+    @Autowired
     private AppRepository appRepository;
 
     @Autowired
@@ -98,6 +101,10 @@ public class AppServiceImpl implements IAppService {
         Specification<App> specification = isRelease
                 ? this.buildIntentSpecificationsHome(isRemoved, isRelease, name, appType)
                 : this.buildIntentSpecificationsApp(isRemoved, name, appType);
+        if (appAccess != null) {
+            List<String> allowed = appAccess.readableApps();
+            if (allowed != null) specification = specification.and((root, query, cb) -> root.get("id").in(allowed));
+        }
         return slicePage(appRepository.findAll(specification, sort), page, size, sort);
     }
 
@@ -137,6 +144,7 @@ public class AppServiceImpl implements IAppService {
                     for (PageRoute pageRoute : pageRouteList) {
                         PageRouteClient pageRoutevo = new PageRouteClient();
                         BeanUtils.copyProperties(pageRoute, pageRoutevo);
+                        pageRoutevo.setFromPageId(pageRoute.getPageId());
                         pageRouteClientRepository.save(pageRoutevo);
                     }
                 }
@@ -182,6 +190,10 @@ public class AppServiceImpl implements IAppService {
     public Page<AppClient> findAppVolist(Boolean isRemoved, Boolean isRelease, String name, int page, int size, String appType) {
         Sort sort = appListSort();
         Specification<AppClient> specification = this.buildIntentSpecificationsHomeVo(isRemoved, isRelease, name, appType);
+        if (appAccess != null) {
+            List<String> allowed = appAccess.readableApps();
+            if (allowed != null) specification = specification.and((root, query, cb) -> root.get("id").in(allowed));
+        }
         return slicePage(appClientRepository.findAll(specification, sort), page, size, sort);
     }
 

@@ -22,6 +22,8 @@ server:
     context-path: /flexible-kanban
 
 kanban:
+  access:
+    mode: ${KANBAN_ACCESS_MODE:shared}
   broker:
     type: ${KANBAN_BROKER_TYPE:amqp}
     url: ${KANBAN_BROKER_URL:}
