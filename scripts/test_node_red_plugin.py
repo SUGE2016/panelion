@@ -402,6 +402,134 @@ def main():
                         "PASS: controlled Viewer -> real Node-RED Event/Reply plugin -> scoped callback/SSE; two browser contexts do not cross-update",
                         flush=True,
                     )
+
+                    def deploy(nodes):
+                        request = urllib.request.Request(
+                            f"http://127.0.0.1:{port}/red/flows",
+                            data=json.dumps(nodes).encode(),
+                            method="POST",
+                            headers={"Content-Type": "application/json"},
+                        )
+                        with urllib.request.urlopen(request, timeout=30) as response:
+                            assert response.status == 204
+
+                    def manifest():
+                        request = urllib.request.Request(
+                            f"http://127.0.0.1:{port}/panelion/execute/manifest?handler=double",
+                            headers={"Authorization": "Bearer " + ingress},
+                        )
+                        for _ in range(100):
+                            try:
+                                with urllib.request.urlopen(request, timeout=5) as response:
+                                    return json.load(response)["revision"]
+                            except urllib.error.HTTPError as error:
+                                if error.code != 404:
+                                    raise
+                                time.sleep(0.1)
+                        raise AssertionError("Node-RED entry did not restart")
+
+                    event = next(row for row in exported_nodes if row["id"] == "event")
+                    event["sourceRestricted"] = False
+                    deploy(exported_nodes)
+                    alice = service.login("alice")["access_token"]
+                    contract = {
+                        "inputs": {"quantity": placed["id"]},
+                        "outputs": {"calculated": placed["id"]},
+                        "inputSchema": {
+                            "type": "object",
+                            "properties": {"quantity": {"type": "integer", "minimum": 1}},
+                            "required": ["quantity"],
+                            "additionalProperties": False,
+                        },
+                        "outputSchemas": {
+                            "calculated": {
+                                "type": "object",
+                                "properties": {"value": {"type": "integer"}},
+                                "required": ["value"],
+                                "additionalProperties": False,
+                            }
+                        },
+                    }
+
+                    def pin():
+                        contract["workflowRevision"] = manifest()
+                        call(
+                            "/app/event",
+                            "POST",
+                            {
+                                "id": binding["id"],
+                                "handler": "double",
+                                "eventName": "calculate",
+                                "enabled": True,
+                                "target": {
+                                    "appId": app["id"],
+                                    "pageId": page["id"],
+                                    "widgetId": placed["id"],
+                                },
+                                "data": contract,
+                            },
+                        )
+                        call("/app/publishApp", "POST", {"id": app["id"]})
+                        status, sub = service.call(
+                            "/api/v2/workflow/subscriptions",
+                            "POST",
+                            {"appId": app["id"], "pageId": page["id"]},
+                            alice,
+                        )
+                        assert status == 200, (status, sub)
+                        return sub
+
+                    def execute(sub, key, quantity=7):
+                        return service.call(
+                            "/api/v2/workflow/requests",
+                            "POST",
+                            {
+                                "subscriptionId": sub["id"],
+                                "bindingId": binding["id"],
+                                "clientRequestId": key,
+                                "data": {"quantity": quantity},
+                            },
+                            alice,
+                        )
+
+                    def result(sub, receipt, expected):
+                        for _ in range(60):
+                            status, rows = service.call(
+                                "/api/v2/workflow/executions/"
+                                + receipt["executionId"]
+                                + "/results?subscriptionId="
+                                + sub["id"],
+                                token=alice,
+                            )
+                            assert status == 200, (status, rows)
+                            if rows:
+                                assert json.loads(rows[0]["result"]["json"])["value"] == expected, (
+                                    rows
+                                )
+                                return
+                            time.sleep(0.1)
+                        raise AssertionError("Scoped result did not arrive")
+
+                    sub = pin()
+                    assert execute(sub, "invalid", "7")[0] == 422
+                    status, receipt = execute(sub, "pinned")
+                    assert status == 202, (status, receipt)
+                    result(sub, receipt, 14)
+                    previous = contract["workflowRevision"]
+                    next(row for row in exported_nodes if row["id"] == "calculate")["func"] = (
+                        "msg.payload={value:Number(msg.payload.quantity)*3}; return msg;"
+                    )
+                    deploy(exported_nodes)
+                    assert manifest() != previous
+                    assert execute(sub, "drift")[0] == 409
+                    sub = pin()
+                    status, receipt = execute(sub, "republished")
+                    assert status == 202, (status, receipt)
+                    result(sub, receipt, 21)
+                    print(
+                        "PASS: real deployment digest, invalid input, code drift rejection and explicit re-pin/publish recovery",
+                        flush=True,
+                    )
                 finally:
                     browser.close()
         finally:

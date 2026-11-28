@@ -21,3 +21,5 @@ maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/securi
 maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/workflow/routing/ScopedWorkflowController.java
 maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/workflow/routing/ScopedWorkflowService.java
 maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/workflow/routing/WorkflowTargets.java
+maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/workflow/routing/WorkflowSchema.java
+maps-flexible-kanban-service/src/test/java/com/cloume/maps/flexibleKanban/workflow/routing/WorkflowSchemaTest.java

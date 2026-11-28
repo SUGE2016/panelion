@@ -193,6 +193,9 @@ public class WorkflowTargets {
                     "inputs",
                     inputs == null ? List.of() : inputs.keySet().stream().sorted().toList());
             item.put("outputs", outputRows);
+            item.put("inputSchema", data.get("inputSchema"));
+            item.put("outputSchemas", data.get("outputSchemas"));
+            item.put("workflowRevision", data.get("workflowRevision"));
             items.add(item);
         }
         return result("bindings", items, result.hasNext(), cursor);

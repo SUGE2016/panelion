@@ -5,7 +5,8 @@ const register = require('../panelion.js');
 
 function fixture(eventOverrides = {}) {
   const types = new Map(), nodes = new Map(), sent = [];
-  let endpoint;
+  let endpoint, manifest;
+  const configs = new Map();
   const admin = new Map();
   const RED = {
     auth: {needsPermission(name) { assert.equal(name,"flows.write"); return (_req,_res,next)=>next(); }},
@@ -13,6 +14,7 @@ function fixture(eventOverrides = {}) {
     nodes: {
       registerType(name, fn, options) { types.set(name, { fn, options }); },
       getNode(id) { return nodes.get(id); },
+      eachNode(fn) { configs.forEach(fn); },
       createNode(node, config) {
         Object.assign(node, { id: config.id, z: config.z, credentials: config.credentials || {} });
         const emitter = new EventEmitter();
@@ -21,10 +23,11 @@ function fixture(eventOverrides = {}) {
         node.send = msg => sent.push(msg);
       },
     },
-    httpNode: { post(path, handler) { assert.equal(path, '/panelion/execute'); endpoint = handler; } },
+    httpNode: { get(path, handler) { manifest=handler; }, post(path, handler) { assert.equal(path, '/panelion/execute'); endpoint = handler; } },
   };
   register(RED);
   function create(type, config) {
+    configs.set(config.id, {...config,type});
     const node = new (types.get(type).fn)(config);
     nodes.set(config.id, node); return node;
   }
@@ -36,7 +39,7 @@ function fixture(eventOverrides = {}) {
     endpoint({ body, get: () => authorization }, { status(value) { status = value; return this; }, json(value) { response = value; return this; } });
     return { status, response };
   }
-  return { create, start, sent, types, endpoint, admin };
+  return { create, start, sent, types, endpoint, admin, manifest, configs, RED };
 }
 
 test('authenticates ingress, restricts flows and keeps callback secrets off msg', () => {
@@ -147,4 +150,34 @@ test('editor scripts parse and credentials are absent from exported property def
   for(const definition of definitions.values()) {
     for(const key of Object.keys(definition.defaults||{})) assert.equal(/password|token|ingress/i.test(key),false);
   }
+});
+
+test('deployment digest detects code, wiring, config and subflow drift but ignores layout and selected snapshot', () => {
+  const digest = require('../deployment.js');
+  const f=fixture();
+  const first=digest(f.RED);
+  f.configs.get('event').x=500;
+  f.configs.get('event').sourceRevision='2';
+  f.configs.get('conn').credentials.token='rotated';
+  assert.equal(digest(f.RED),first);
+  f.configs.set('fn',{id:'fn',type:'function',z:'flow-a',func:'return msg;',wires:[['reply']]});
+  const code=digest(f.RED); assert.notEqual(code,first);
+  f.configs.get('fn').func='msg.payload=2;return msg;'; assert.notEqual(digest(f.RED),code);
+  const changed=digest(f.RED); f.configs.get('fn').wires=[]; assert.notEqual(digest(f.RED),changed);
+  const wired=digest(f.RED); f.configs.get('conn').baseUrl='https://example.com'; assert.notEqual(digest(f.RED),wired);
+  const configured=digest(f.RED); f.configs.set('sub',{id:'sub',type:'subflow',env:[{name:'X',value:'2'}]}); assert.notEqual(digest(f.RED),configured);
+});
+
+test('authenticated manifest and execution drift guard reject changes before emitting any message', () => {
+  const f=fixture(); let status, value;
+  const res={status(n){status=n;return this;},set(){return this;},json(v){value=v;return this;}};
+  f.manifest({query:{handler:'flow-a'},get:()=> 'wrong'},res); assert.equal(status,401);
+  f.manifest({query:{handler:'flow-a'},get:()=> 'Bearer ingress-secret'},res);
+  assert.match(value.revision,/^sha256:[0-9a-f]{64}$/);
+  const revision=value.revision;
+  assert.equal(f.start({workflowRevision:revision}).status,202);
+  f.configs.set('fn',{id:'fn',type:'function',z:'flow-a',func:'return msg;'});
+  assert.equal(f.start({executionId:'exec-b',workflowRevision:revision}).status,409);
+  assert.equal(f.sent.length,1);
+  assert.equal(f.start({executionId:'exec-c',workflowRevision:require('../deployment.js')(f.RED)}).status,202);
 });

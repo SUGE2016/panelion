@@ -49,4 +49,44 @@ python scripts/test_node_red_plugin.py
 
 代理位于 Node-RED Admin API 下，要求 `flows.write` 权限；服务端仅访问已部署 Connection 中的地址，禁止跟随重定向，限制响应大小并设置请求超时。生产环境需同时保护 Node-RED 与 Panelion 的 HTTPS 和登录入口，配置方法见 [Node-RED 官方安全说明](https://nodered.org/docs/user-guide/runtime/securing-node-red)。
 
-资源选择依据已发布的事件绑定，不写入 Creator 草稿、不自动发布 App。当前展示输入字段和输出目标；领域 JSON Schema、未绑定事件发现及 Node-RED 内部流程内容摘要校验仍待补充。
+资源选择依据已发布的事件绑定，不写入 Creator 草稿、不自动发布 App。当前展示输入字段和输出目标；支持的 Schema 字段和部署摘要校验见下方；未绑定事件发现、企业 SSO 和编辑器内 Schema 编辑仍待补充。
+
+## 输入输出 Schema 与部署固定
+
+在 `/app/event` 的 `data` 中增加可选字段，再发布 App：
+
+```json
+{
+  "inputs": {"quantity": "source-widget-id"},
+  "outputs": {"calculated": "target-widget-id"},
+  "inputSchema": {
+    "type": "object",
+    "properties": {"quantity": {"type": "integer", "minimum": 1}},
+    "required": ["quantity"],
+    "additionalProperties": false
+  },
+  "outputSchemas": {
+    "calculated": {
+      "type": "object",
+      "properties": {"value": {"type": "integer"}},
+      "required": ["value"],
+      "additionalProperties": false
+    }
+  }
+}
+```
+
+首期是明确的 JSON Schema 子集：`type`（object/array/string/number/integer/boolean/null）、`properties`、`required`、布尔 `additionalProperties`、`items`、`enum`、`minimum`/`maximum`、`minLength`/`maxLength`、`minItems`/`maxItems`，以及 `title`/`description`。根必须为 object，子节点显式声明单一 type；字符串长度按 Unicode 码点计算。定义限 16 KiB、12 层嵌套；不支持的关键字（含 `$ref`、正则及组合关键字）直接拒绝，不访问外部 Schema。`outputSchemas` 一旦提供必须覆盖所有已声明输出。
+
+发布前校验定义，失败保留旧发布快照。运行时使用已发布 Schema：不合格输入返回 422 且不启动流程；不合格输出返回 422 且不入库、不推送。授权 `/api/v2/workflow/targets` 返回 inputSchema、outputSchemas、workflowRevision，供编辑器或 Agent 使用。旧绑定省略 Schema 时继续接受 JSON 对象。
+
+部署固定步骤：
+
+1. 部署并验证 Node-RED 流程。
+2. 使用 Connection 的入口密钥读取 `GET /panelion/execute/manifest?handler=<flow-tab-id>`，请求头为 `Authorization: Bearer <入口密钥>`；只返回 handler、revision 和 scope，不返回流程或凭据。该接口供受信任的部署工具调用。
+3. 将返回的 `sha256:...` 写入绑定 `data.workflowRevision`，再发布 App。Event 若限定来源，重新选择新的 App 发布版本并部署；所选 App 快照不参与摘要。
+4. 服务端预检摘要，Node-RED 执行前再次比对。不同则返回 409，必须验证变更、重新固定摘要并发布。不会自动接受新流程或重跑旧请求。
+
+摘要范围为同一运行时的全部节点配置，包含 Function、连线、配置节点、子流程和环境变量配置，排除布局、说明、凭据值及 Event 所选 App 快照。此保守范围也会因其他流程变更而失配。凭据轮换、外部文件/环境变量的实际值、节点依赖代码更新不在配置摘要内，应由部署管理单独控制。它不提供历史流程并存；Node-RED `rev` 仍用于部署并发控制。
+
+旧绑定未设置 workflowRevision 时保留原执行行为；设置后摘要接口不可用返回 503，不放行执行。查询禁止重定向、连接超时 5 秒、读取超时 10 秒、响应上限 4 KiB。新字段不需要数据库迁移，也不引入运行依赖或第三方源码副本。
