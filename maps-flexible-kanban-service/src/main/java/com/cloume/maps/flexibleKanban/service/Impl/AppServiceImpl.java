@@ -125,6 +125,10 @@ public class AppServiceImpl implements IAppService {
     public RestResponse<?> publishApp(String appId) {
         try {
             App app = appRepository.getOne(appId);
+            // Validate every contract before changing the published snapshot or release version.
+            for (MapsPage page : pageRepository.findAllByAppId(appId))
+                for (PageRoute route : pageRouteRepository.findAllByAppIdAndPageId(appId, page.getId()))
+                    com.cloume.maps.flexibleKanban.workflow.routing.WorkflowSchema.contract(JSON.parseObject(route.getDataString()));
             app.setIsNewVersion(false);
             Integer version = app.getReleaseVersion() == null ? 0 : app.getReleaseVersion();
             app.setReleaseVersion(version + 1);

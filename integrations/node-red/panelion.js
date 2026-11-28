@@ -1,5 +1,6 @@
 "use strict";
 const crypto = require("node:crypto");
+const deployment = require("./deployment.js");
 
 module.exports = function (RED) {
   const entries = new Map();
@@ -91,6 +92,16 @@ module.exports = function (RED) {
   }
   RED.nodes.registerType("panelion-event", Event);
 
+  RED.httpNode.get("/panelion/execute/manifest", (req, res) => {
+    const entry = entries.get(req.query.handler);
+    if (!entry) return res.status(404).json({error:"Flow unavailable"});
+    const expected = Buffer.from("Bearer " + (entry.connection.credentials.ingress || ""));
+    const provided = Buffer.from(req.get("Authorization") || "");
+    if (!entry.connection.credentials.ingress || expected.length !== provided.length || !crypto.timingSafeEqual(expected,provided)) return res.status(401).json({error:"Unauthorized"});
+    res.set("Cache-Control","no-store");
+    return res.json({handler:req.query.handler,revision:deployment(RED),scope:"runtime-config"});
+  });
+
   RED.httpNode.post("/panelion/execute", async (req, res) => {
     let body = req.body;
     // Custom httpNode routes do not inherit the HTTP In node's JSON parser.
@@ -129,6 +140,10 @@ module.exports = function (RED) {
     }
     if (entry.restricted && (!body.source || Object.entries(entry.source).some(([key,value]) => !value || body.source[key] !== value))) {
       return res.status(409).json({error:"Published binding changed"});
+    }
+    if (body.workflowRevision != null && (!/^sha256:[0-9a-f]{64}$/.test(body.workflowRevision) || body.workflowRevision !== deployment(RED))) {
+      entry.node.status({fill:"red",shape:"ring",text:"Workflow deployment changed"});
+      return res.status(409).json({error:"Workflow deployment changed"});
     }
     const existing = executions.get(body.executionId);
     if (existing) return res.status(existing.flowId === body.handler ? 202 : 409).json({ accepted: true });

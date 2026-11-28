@@ -9,9 +9,30 @@ from service_fixture import ServiceFixture, free_port
 
 def main():
     captured = []
+    deployed = ["sha256:" + "a" * 64]
+    reject_dispatch = [False]
+    redirect_manifest = [False]
+    leaked = []
 
     class Engine(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == "/redirected":
+                leaked.append(True)
+            if redirect_manifest[0] and self.path != "/redirected":
+                self.send_response(302)
+                self.send_header("Location", "/redirected")
+                self.end_headers()
+                return
+            assert self.headers.get("Authorization") == "Bearer test-engine-ingress"
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(json.dumps({"revision": deployed[0]}).encode())
+
         def do_POST(self):
+            if reject_dispatch[0]:
+                self.send_response(409)
+                self.end_headers()
+                return
             assert self.headers.get("Authorization") == "Bearer test-engine-ingress"
             captured.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
             self.send_response(202)
@@ -100,7 +121,26 @@ def main():
                             "pageId": page["id"],
                             "widgetId": instance["id"],
                         },
-                        "data": {"outputs": {"calculated": instance["id"]}},
+                        "data": {
+                            "outputs": {"calculated": instance["id"]},
+                            "workflowRevision": deployed[0],
+                            "inputSchema": {
+                                "type": "object",
+                                "properties": {
+                                    "quantity": {"type": "integer", "minimum": 1, "maximum": 100}
+                                },
+                                "required": ["quantity"],
+                                "additionalProperties": False,
+                            },
+                            "outputSchemas": {
+                                "calculated": {
+                                    "type": "object",
+                                    "properties": {"value": {"type": "integer", "minimum": 0}},
+                                    "required": ["value"],
+                                    "additionalProperties": False,
+                                }
+                            },
+                        },
                     },
                 )
                 call("/app/publishApp", "POST", {"id": app["id"]})
@@ -211,6 +251,71 @@ def main():
             )
             assert not captured
             call("/api/access/apps/" + apps[0]["id"] + "/grants/alice", "PUT", ["read", "execute"])
+            for invalid in ({}, {"quantity": "7"}, {"quantity": 0}, {"quantity": 7, "extra": 1}):
+                call(
+                    base + "/requests",
+                    "POST",
+                    {
+                        "subscriptionId": a["id"],
+                        "bindingId": bindings[0]["id"],
+                        "clientRequestId": "invalid-input",
+                        "data": invalid,
+                    },
+                    alice,
+                    422,
+                )
+            assert not captured
+            deployed[0] = "sha256:" + "b" * 64
+            call(
+                base + "/requests",
+                "POST",
+                {
+                    "subscriptionId": a["id"],
+                    "bindingId": bindings[0]["id"],
+                    "clientRequestId": "drift",
+                    "data": {"quantity": 7},
+                },
+                alice,
+                409,
+            )
+            assert not captured
+            deployed[0] = "sha256:" + "a" * 64
+            print("PASS: invalid inputs and deployment drift rejected before execution", flush=True)
+            redirect_manifest[0] = True
+            call(
+                base + "/requests",
+                "POST",
+                {
+                    "subscriptionId": a["id"],
+                    "bindingId": bindings[0]["id"],
+                    "clientRequestId": "redirect",
+                    "data": {"quantity": 7},
+                },
+                alice,
+                503,
+            )
+            assert not leaked and not captured
+            redirect_manifest[0] = False
+            reject_dispatch[0] = True
+            for _ in range(2):
+                call(
+                    base + "/requests",
+                    "POST",
+                    {
+                        "subscriptionId": a["id"],
+                        "bindingId": bindings[0]["id"],
+                        "clientRequestId": "race",
+                        "data": {"quantity": 7},
+                    },
+                    alice,
+                    409,
+                )
+            assert not captured
+            reject_dispatch[0] = False
+            print(
+                "PASS: manifest redirects rejected; deploy race and duplicate rejected request stay rejected",
+                flush=True,
+            )
             first = start(alice, a)
             assert "callbackKey" not in json.dumps(first)
             assert start(alice, a)["executionId"] == first["executionId"] and len(captured) == 1
@@ -248,7 +353,9 @@ def main():
                     status=status,
                 )
 
-            def callback(index, user=executor, key=None, output="calculated", sequence=1):
+            def callback(
+                index, user=executor, key=None, output="calculated", sequence=1, value=None
+            ):
                 payload = captured[index]
                 request = urllib.request.Request(
                     service.base + base + "/executions/" + payload["executionId"] + "/results",
@@ -259,7 +366,9 @@ def main():
                             "sequence": sequence,
                             "kind": "COMPLETED",
                             "output": output,
-                            "json": json.dumps({"value": (index + 1) * 14}),
+                            "json": json.dumps(
+                                {"value": (index + 1) * 14} if value is None else value
+                            ),
                         }
                     ).encode(),
                     headers={
@@ -287,6 +396,9 @@ def main():
                 assert callback(0, user=bob)[0] == 403
                 assert callback(0, key=captured[1]["callbackKey"])[0] == 403
                 assert callback(0, output="undeclared")[0] == 422
+                for invalid in ({"value": "14"}, {"value": -1}, {"value": 14, "extra": True}):
+                    assert callback(0, value=invalid)[0] == 422
+                assert history(alice, a, first["executionId"]) == []
                 assert callback(0)[0] == 200
                 frames = []
                 while True:
@@ -310,6 +422,26 @@ def main():
             assert callback(0)[0] == 200
             assert len(history(alice, a, first["executionId"])) == 1
             assert callback(0, sequence=2)[0] == 409
+            # Invalid draft schema cannot replace a valid published snapshot.
+            old_targets = call(
+                base + "/targets?appId=" + apps[0]["id"] + "&pageId=" + pages[0]["id"]
+            )
+            draft = call("/app/event?appId=" + apps[0]["id"] + "&pageId=" + pages[0]["id"])[0]
+            draft["data"]["inputSchema"] = {
+                "type": "object",
+                "$ref": "https://invalid.example/schema",
+            }
+            call("/app/event", "POST", draft)
+            status, failed = service.call("/app/publishApp", "POST", {"id": apps[0]["id"]}, admin)
+            assert status == 200 and failed["code"] != 0, (status, failed)
+            assert (
+                call(base + "/targets?appId=" + apps[0]["id"] + "&pageId=" + pages[0]["id"])
+                == old_targets
+            )
+            print(
+                "PASS: invalid output rejected without persistence; invalid Schema publish preserves prior snapshot",
+                flush=True,
+            )
             # Database restart preserves results and subscriptions without replaying engine starts.
             service.restart()
             assert len(history(alice, a, first["executionId"])) == 1
