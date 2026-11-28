@@ -6,7 +6,7 @@
 
 **事件驱动 · 请求与执行分离 · 可配置业务流程**
 
-[![Core quality gate](https://github.com/HQIT/panelion/actions/workflows/ci.yml/badge.svg)](https://github.com/HQIT/panelion/actions/workflows/ci.yml)
+[![Core quality gate](https://github.com/SUGE2016/panelion/actions/workflows/ci.yml/badge.svg)](https://github.com/SUGE2016/panelion/actions/workflows/ci.yml)
 [![Source available](https://img.shields.io/badge/Source-Available-16a085)](LICENSE.zh-CN.md)
 [![Internal use](https://img.shields.io/badge/内部自用-免费-19395e)](LICENSE.zh-CN.md)
 
@@ -79,7 +79,7 @@ sequenceDiagram
 环境：Linux / WSL、JDK 17、Node 24.22.3、Python 3.12、Rust 1.98.1。首次体验只需 **Service + s3box + Viewer**。
 
 ```bash
-git clone https://github.com/HQIT/panelion.git
+git clone https://github.com/SUGE2016/panelion.git
 cd panelion
 ```
 
@@ -140,7 +140,7 @@ python -m playwright install --with-deps chromium
 python scripts/check.py
 ```
 
-Linux Desktop 另有原生编译与 GTK/WebKit 回归任务。其他平台与实体外设的验证范围、chrono 可选依赖通知及后续事项见 [GitHub Issues](https://github.com/HQIT/panelion/issues)。当前登录用户共享业务资源，部署时应按组织隔离实例。
+Linux Desktop 另有原生编译与 GTK/WebKit 回归任务。其他平台与实体外设的验证范围、chrono 可选依赖通知及后续事项见 [GitHub Issues](https://github.com/SUGE2016/panelion/issues)。当前登录用户共享业务资源，部署时应按组织隔离实例。
 
 | 想了解什么 | 从这里开始 |
 |---|---|
@@ -148,8 +148,8 @@ Linux Desktop 另有原生编译与 GTK/WebKit 回归任务。其他平台与实
 | 示例如何创建与扩展 | [通用生产看板](examples/README.md) |
 | 代码规范与测试要求 | [质量规范](QUALITY.md) · [测试矩阵](VALIDATION.md) |
 | 升级已有部署与回退 | [升级与回退](UPGRADE.md) |
-| 代码有哪些变化 | [提交记录](https://github.com/HQIT/panelion/commits/main/) |
-| 安全状态与未完成事项 | [GitHub Issues](https://github.com/HQIT/panelion/issues) · [依赖与安全](SECURITY-REVIEW.md) |
+| 代码有哪些变化 | [提交记录](https://github.com/SUGE2016/panelion/commits/main/) |
+| 安全状态与未完成事项 | [GitHub Issues](https://github.com/SUGE2016/panelion/issues) · [依赖与安全](SECURITY-REVIEW.md) |
 
 ## 使用许可
 
@@ -166,4 +166,4 @@ Panelion 自有模块采用 **ECNU 源码使用许可协议**。
 
 ---
 
-发现问题或希望讨论用法？请在 [Issues](https://github.com/HQIT/panelion/issues) 中说明模块、复现步骤和预期行为。提交日志前请移除账号、令牌、客户数据和部署地址。
+发现问题或希望讨论用法？请在 [Issues](https://github.com/SUGE2016/panelion/issues) 中说明模块、复现步骤和预期行为。提交日志前请移除账号、令牌、客户数据和部署地址。

@@ -25,8 +25,8 @@
     </licenses>
     
     <properties>
-        <kanban.homepage>https://github.com/HQIT/panelion</kanban.homepage>
-        <kanban.scm.url>https://github.com/HQIT/panelion</kanban.scm.url>
+        <kanban.homepage>https://github.com/SUGE2016/panelion</kanban.homepage>
+        <kanban.scm.url>https://github.com/SUGE2016/panelion</kanban.scm.url>
         <java.version>17</java.version>
         <maven-compiler-plugin.version>3.16.0</maven-compiler-plugin.version>
         <maven-jar-plugin.version>3.5.1</maven-jar-plugin.version>

@@ -76,11 +76,11 @@
   "license": "SEE LICENSE IN LICENSE.zh-CN.md",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/HQIT/panelion.git",
+    "url": "git+https://github.com/SUGE2016/panelion.git",
     "directory": "maps-flexible-kanban-manager"
   },
-  "homepage": "https://github.com/HQIT/panelion",
+  "homepage": "https://github.com/SUGE2016/panelion",
   "bugs": {
-    "url": "https://github.com/HQIT/panelion/issues"
+    "url": "https://github.com/SUGE2016/panelion/issues"
   }
 }

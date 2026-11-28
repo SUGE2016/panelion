@@ -95,7 +95,7 @@
   "python_validated": "3.12",
   "java_build": "17",
   "rust_validated": "1.98.1",
-  "public_repository": "https://github.com/HQIT/panelion",
+  "public_repository": "https://github.com/SUGE2016/panelion",
   "version_policy": "Independent module versions; existing artifact coordinates and application identifiers retained.",
   "product_name": "Panelion",
   "product_name_zh": "狮屏"

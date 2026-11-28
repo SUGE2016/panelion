@@ -23,7 +23,7 @@
 
 数据库升级：`python scripts/test_database_upgrade.py`，需设置 `KANBAN_BASELINE_JAR` 并提供 Docker，详见 `UPGRADE.md`。
 
-Android：在 Android 模块执行 `sh gradlew testDebugUnitTest assembleDebug connectedDebugAndroidTest`。使用 `ANDROID_SERIAL` 选择测试设备；Android 14 模拟器桥接测试已通过；实体外设验证见 https://github.com/HQIT/panelion/issues。
+Android：在 Android 模块执行 `sh gradlew testDebugUnitTest assembleDebug connectedDebugAndroidTest`。使用 `ANDROID_SERIAL` 选择测试设备；Android 14 模拟器桥接测试已通过；实体外设验证见 https://github.com/SUGE2016/panelion/issues。
 
 
 依赖审计：`python scripts/audit_dependencies.py --fail-on-high`。严格门禁通过，报告涵盖完整 npm 图、Service/Android 运行依赖及 Maven/Gradle 构建依赖。原 23 条插件元数据告警的对应关系见 `MAVEN-PLUGIN-AUDIT.md`。
