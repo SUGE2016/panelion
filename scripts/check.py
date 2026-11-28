@@ -105,6 +105,7 @@ def main():
     run(["npm", "run", "build"], viewer, env)
     run([sys.executable, "scripts/test_dev_servers.py"])
     run([sys.executable, "scripts/test_auth.py"])
+    run([sys.executable, "scripts/test_authoring_flow.py"])
     run([sys.executable, "scripts/test_vendor_runtime.py"])
     run([sys.executable, "scripts/test_demo_browser.py"])
     desktop = ROOT / "maps-flexible-kanban-desktop"

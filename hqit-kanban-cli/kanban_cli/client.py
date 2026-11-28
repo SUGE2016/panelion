@@ -74,6 +74,22 @@ class KanbanClient:
         status, payload, _raw = self._exchange(method, path, query=query, body=body, timeout=timeout)
         return self._unwrap(status, payload)
 
+    def api(self, method, path, query=None, data=None):
+        """JSON escape hatch for service features not yet covered by named commands."""
+        if not isinstance(method, str) or method not in {"GET", "POST", "PUT", "DELETE"}:
+            raise KanbanError("Unsupported HTTP method")
+        if not isinstance(path, str):
+            raise KanbanError("path must be a string")
+        parsed = urllib.parse.urlsplit(path)
+        decoded = urllib.parse.unquote(path)
+        if (not path.startswith("/") or path.startswith("//") or parsed.scheme
+                or parsed.netloc or parsed.query or parsed.fragment or "\\" in decoded
+                or any(part in {".", ".."} for part in decoded.split("/"))):
+            raise KanbanError("Use a service-relative path without query or traversal")
+        if query is not None and not isinstance(query, dict):
+            raise KanbanError("query must be an object")
+        return self.request(method, path, query=query, body=data)
+
     def apps(self, name="", app_type="", size=200):
         return self._rows(self.request("GET", "/app/list", query={
             "isRemoved": "false",

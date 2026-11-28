@@ -69,6 +69,8 @@ def _call(name, arguments):
 
 
 def _dispatch(client, name, args):
+    if name == "api":
+        return client.api(args["method"], args["path"], args.get("query"), args.get("data"))
     if name == "apps":
         return client.apps(name=args.get("name") or "", app_type=args.get("type") or "")
     if name == "pages":
@@ -113,6 +115,12 @@ def _dispatch(client, name, args):
 
 def _tools():
     return [
+        _tool("api", "调用当前服务 JSON API：配置页面、布局、元件及启用应用", {
+            "method": {"type": "string", "enum": ["GET", "POST", "PUT", "DELETE"]},
+            "path": _str("服务内路径，不含查询参数或来源"),
+            "query": {"type": "object"},
+            "data": {"description": "请求体 JSON"},
+        }, ["method", "path"]),
         _tool("apps", "列出应用", {"name": _str("名称过滤"), "type": _str("appType 过滤")}),
         _tool("pages", "列出应用下的页面", {"app": _str("应用 id", required=True)}, ["app"]),
         _tool("widgets", "列出元件目录"),

@@ -80,6 +80,12 @@ def main(argv=None):
     p.add_argument("--data", default="", help="事件 data JSON")
     p.add_argument("--timeout", type=float, default=8)
 
+    p = sub.add_parser("api", help="调用当前服务的 JSON API（配置页面、布局、元件及启用应用）")
+    p.add_argument("method", choices=["GET", "POST", "PUT", "DELETE"])
+    p.add_argument("path", help="服务内绝对路径，例如 /pages")
+    p.add_argument("--query", default="{}", help="查询参数 JSON 对象")
+    p.add_argument("--data", default="null", help="请求体 JSON")
+
     sub.add_parser("mcp", help="stdio MCP，复用同一套命令。不提示登录")
 
     args = parser.parse_args(argv)
@@ -110,6 +116,8 @@ def _run(args):
             clear_session()
         return {"ok": True}
     client = _client()
+    if args.cmd == "api":
+        return client.api(args.method, args.path, json.loads(args.query), json.loads(args.data))
     if args.cmd == "apps":
         return client.apps(name=args.name, app_type=args.type)
     if args.cmd == "pages":
