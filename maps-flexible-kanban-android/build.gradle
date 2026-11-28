@@ -1,0 +1,38 @@
+// Top-level build file where you can add configuration options common to all sub-projects/modules.
+buildscript {
+    // Scope security patches to build tools, without changing application libraries.
+    configurations.classpath {
+        resolutionStrategy {
+            force 'com.google.guava:guava:33.7.2-jre',
+                  'org.apache.commons:commons-compress:1.28.0',
+                  'org.bitbucket.b_c:jose4j:0.9.6',
+                  'org.jdom:jdom2:2.0.6.1'
+            eachDependency { details ->
+                if (details.requested.group == 'io.netty') {
+                    details.useVersion '4.1.137.Final'
+                }
+                if (details.requested.group == 'org.bouncycastle') {
+                    details.useVersion '1.85'
+                }
+            }
+        }
+    }
+    repositories {
+        maven { url 'https://maven.aliyun.com/repository/public' }
+        maven { url 'https://maven.aliyun.com/repository/google' }
+        maven { url 'https://maven.aliyun.com/repository/jcenter' }
+        maven { url 'https://maven.aliyun.com/repository/central' }
+        maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }
+        maven { url 'https://plugins.gradle.org/m2/' }
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.sunmi:Plugins:1.1.1'
+    }
+}
+
+plugins {
+    id 'com.android.application' version '8.13.2' apply false
+    id 'com.android.library' version '8.13.2' apply false
+}

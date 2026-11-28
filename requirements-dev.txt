@@ -1,0 +1,9 @@
+playwright==1.58.0
+ruff==0.14.6
+greenlet==3.5.6
+pyee==13.0.1
+typing_extensions==4.16.0
+
+-r hqit-IdP-OIDC/requirements.txt
+
+httpx==0.28.1

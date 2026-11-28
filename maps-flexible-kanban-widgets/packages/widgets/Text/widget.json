@@ -1,0 +1,30 @@
+{
+  "name": "Text",
+  "tag": "kb-text",
+  "runtime": "vue2",
+  "kind": "core",
+  "version": "v1.0.5",
+  "description": "显示文案，可静态可听事件",
+  "entry": "src/Text.vue",
+  "icon": "icon.png",
+  "emits": [],
+  "listens": [
+    { "name": "in", "kind": "inbound" }
+  ],
+  "properties": [
+    { "key": "text", "label": "默认文案", "element": "el-input", "value": "", "customized": false },
+    { "key": "placeholder", "label": "空文案", "element": "el-input", "value": "文本占位", "customized": false },
+    { "key": "fontSize", "label": "字号", "element": "el-input-number", "value": 16, "customized": false },
+    { "key": "color", "label": "颜色", "element": "el-input", "value": "#18263C", "customized": false },
+    { "key": "background", "label": "背景", "element": "el-input", "value": "", "customized": false },
+    { "key": "textAlign", "label": "对齐", "element": "el-select", "value": "center", "customized": false, "options": [
+      { "id": "left", "name": "左对齐" },
+      { "id": "center", "name": "居中" },
+      { "id": "right", "name": "右对齐" }
+    ]},
+    { "key": "padding", "label": "内边距", "element": "el-input-number", "value": 8, "customized": false },
+    { "key": "label", "label": "标签（空不显示）", "element": "el-input", "value": "", "customized": false },
+    { "key": "labelSize", "label": "标签字号", "element": "el-input-number", "value": 12, "customized": false },
+    { "key": "labelColor", "label": "标签颜色（空随正文）", "element": "el-input", "value": "", "customized": false }
+  ]
+}

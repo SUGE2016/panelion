@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="42" height="41" viewBox="0 0 42 41">
+  <g transform="translate(0.298 0.089)">
+    <g transform="translate(-0.298 -0.089)" fill="none" stroke="#fff" stroke-linejoin="round" stroke-width="1.5">
+      <rect width="42" height="41" stroke="none"/>
+      <rect x="0.75" y="0.75" width="40.5" height="39.5" fill="none"/>
+    </g>
+    <line y2="39.184" transform="translate(13.901 1.085)" fill="none" stroke="#fff" stroke-width="1.5"/>
+    <line x2="39.184" transform="translate(1.124 33.454)" fill="none" stroke="#fff" stroke-width="1.5"/>
+    <line y2="39.184" transform="translate(27.53 1.085)" fill="none" stroke="#fff" stroke-width="1.5"/>
+    <line x2="39.184" transform="translate(1.124 26.64)" fill="none" stroke="#fff" stroke-width="1.5"/>
+    <line x2="27.258" transform="translate(1.124 19.825)" fill="none" stroke="#fff" stroke-width="1.5"/>
+    <line x2="13.629" transform="translate(1.124 13.011)" fill="none" stroke="#fff" stroke-width="1.5"/>
+  </g>
+</svg>

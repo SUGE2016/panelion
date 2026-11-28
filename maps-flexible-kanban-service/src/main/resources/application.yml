@@ -1,0 +1,102 @@
+spring:
+  application:
+    name: flexible-kanban
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:prd}
+    # 库：sqlite（默认）| mysql | postgres。覆盖：KANBAN_DB=mysql KANBAN_DB_URL=...
+    include: mq,${KANBAN_DB:sqlite}
+  mvc:
+    async:
+      request-timeout: -1
+  servlet:
+    multipart:
+      max-request-size: 100MB
+      max-file-size: 100MB
+
+Version: 1.0
+
+server:
+  port: 8010
+  max-http-request-header-size: 16KB
+  servlet:
+    context-path: /flexible-kanban
+
+kanban:
+  broker:
+    type: ${KANBAN_BROKER_TYPE:amqp}
+    url: ${KANBAN_BROKER_URL:}
+  workflow:
+    type: ${KANBAN_WORKFLOW_TYPE:noop}
+    nodered:
+      base-url: ${KANBAN_WORKFLOW_BASE_URL:}
+      start-url: ${KANBAN_WORKFLOW_START_URL:}
+      token: ${KANBAN_WORKFLOW_TOKEN:}
+    bpmn:
+      catalog-url: ${KANBAN_WORKFLOW_BPMN_CATALOG_URL:}
+      versions-url: ${KANBAN_WORKFLOW_BPMN_VERSIONS_URL:}
+      start-url: ${KANBAN_WORKFLOW_BPMN_START_URL:}
+      token: ${KANBAN_WORKFLOW_BPMN_TOKEN:}
+  realtime:
+    # 0：不按时间断开。半开连接靠心跳剔除。
+    timeout-ms: ${KANBAN_REALTIME_TIMEOUT_MS:0}
+    heartbeat-ms: ${KANBAN_REALTIME_HEARTBEAT_MS:30000}
+  creator:
+    base: ${KANBAN_CREATOR_BASE:}
+  manager:
+    base: ${KANBAN_MANAGER_BASE:}
+  license:
+    required: ${KANBAN_LICENSE_REQUIRED:false}
+    file: ${KANBAN_LICENSE_FILE:}
+  auth:
+    secret: ${KANBAN_AUTH_SECRET:}
+    # 普通登录 10 小时。记住登录才用 5 年。
+    token-ttl-hours: ${KANBAN_AUTH_TOKEN_TTL_HOURS:10}
+    remember-ttl-days: ${KANBAN_AUTH_REMEMBER_TTL_DAYS:1825}
+    sso:
+      enabled: ${KANBAN_AUTH_SSO_ENABLED:false}
+      disable-local-login: ${KANBAN_AUTH_SSO_DISABLE_LOCAL_LOGIN:false}
+      issuer-uri: ${KANBAN_AUTH_SSO_ISSUER_URI:}
+      public-issuer-uri: ${KANBAN_AUTH_SSO_PUBLIC_ISSUER_URI:}
+      client-id: ${KANBAN_AUTH_SSO_CLIENT_ID:kanban}
+      client-secret: ${KANBAN_AUTH_SSO_CLIENT_SECRET:}
+      redirect-uri: ${KANBAN_AUTH_SSO_REDIRECT_URI:http://127.0.0.1:9081/flexible-kanban/auth/sso/callback}
+      post-login-redirect: ${KANBAN_AUTH_SSO_POST_LOGIN_REDIRECT:http://127.0.0.1:9081/#/login}
+      scopes: ${KANBAN_AUTH_SSO_SCOPES:openid profile email}
+      jit-provision: ${KANBAN_AUTH_SSO_JIT:true}
+
+# S3 协议端点
+s3:
+  endpoint: ${S3_ENDPOINT:http://127.0.0.1:9000}
+  accessKey: ${S3_ACCESS_KEY:}
+  accessValue: ${S3_SECRET_KEY:}
+  bucket: ${S3_BUCKET:flexible-kanban}
+  fileType: png,jpg,jpeg,gif,js,zip
+
+
+config:
+  bodystyles: '{
+    "border": 1,
+    "padding_left": 0,
+    "overflow": "hidden",
+    "display": "flex",
+    "width": 100,
+    "flex_direction": "column",
+    "padding_top": 0.5,
+    "justify_content": "flex-start",
+    "padding_bottom": 0,
+    "height": 92,
+    "padding_right": 0
+  }'
+  headstyles: '{
+    "border": 1,
+    "padding_left": 0,
+    "overflow": "hidden",
+    "display": "flex",
+    "width": 100,
+    "flex_direction": "column",
+    "padding_top": 0,
+    "justify_content": "flex-start",
+    "padding_bottom": 0.5,
+    "height": 8,
+    "padding_right": 0
+  }'

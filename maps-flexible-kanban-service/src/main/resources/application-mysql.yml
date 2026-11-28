@@ -1,0 +1,9 @@
+spring:
+  datasource:
+    url: ${KANBAN_DB_URL:jdbc:mysql://127.0.0.1:3306/kanban}
+    username: ${KANBAN_DB_USER:kanban}
+    password: ${KANBAN_DB_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: ${KANBAN_DDL_AUTO:update}

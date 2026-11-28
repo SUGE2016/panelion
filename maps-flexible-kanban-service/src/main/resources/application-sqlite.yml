@@ -1,0 +1,15 @@
+# KANBAN_DB=sqlite（默认）。文件库，无需外部数据库。
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: update
+    database-platform: com.cloume.maps.flexibleKanban.config.db.SqliteDialect
+  datasource:
+    url: ${KANBAN_DB_URL:jdbc:sqlite:${user.dir}/kanban.db?busy_timeout=8000}
+    driver-class-name: org.sqlite.JDBC
+    username: ${KANBAN_DB_USER:}
+    password: ${KANBAN_DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: 8
+      connection-timeout: 8000
+      connection-test-query: select 1

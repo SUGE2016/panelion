@@ -1,0 +1,4 @@
+{
+  "auth": "oidc",
+  "ssoAuthorize": "/flexible-kanban/auth/sso/authorize"
+}

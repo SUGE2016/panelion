@@ -1,0 +1,47 @@
+{
+  "repository": "https://github.com/tauri-apps/tauri",
+  "revision": "8cbd4f2001a40ee84c444fa94f3eca8f7d48b174",
+  "pull_request": "https://github.com/tauri-apps/tauri/pull/16170",
+  "published_release": false,
+  "packages": [
+    {
+      "name": "tauri",
+      "version": "2.12.7",
+      "source": "git+https://github.com/tauri-apps/tauri?rev=8cbd4f2001a40ee84c444fa94f3eca8f7d48b174#8cbd4f2001a40ee84c444fa94f3eca8f7d48b174"
+    },
+    {
+      "name": "tauri-build",
+      "version": "2.7.6",
+      "source": "git+https://github.com/tauri-apps/tauri?rev=8cbd4f2001a40ee84c444fa94f3eca8f7d48b174#8cbd4f2001a40ee84c444fa94f3eca8f7d48b174"
+    },
+    {
+      "name": "tauri-codegen",
+      "version": "2.7.6",
+      "source": "git+https://github.com/tauri-apps/tauri?rev=8cbd4f2001a40ee84c444fa94f3eca8f7d48b174#8cbd4f2001a40ee84c444fa94f3eca8f7d48b174"
+    },
+    {
+      "name": "tauri-macros",
+      "version": "2.7.6",
+      "source": "git+https://github.com/tauri-apps/tauri?rev=8cbd4f2001a40ee84c444fa94f3eca8f7d48b174#8cbd4f2001a40ee84c444fa94f3eca8f7d48b174"
+    },
+    {
+      "name": "tauri-runtime",
+      "version": "2.12.4",
+      "source": "git+https://github.com/tauri-apps/tauri?rev=8cbd4f2001a40ee84c444fa94f3eca8f7d48b174#8cbd4f2001a40ee84c444fa94f3eca8f7d48b174"
+    },
+    {
+      "name": "tauri-runtime-wry",
+      "version": "2.12.5",
+      "source": "git+https://github.com/tauri-apps/tauri?rev=8cbd4f2001a40ee84c444fa94f3eca8f7d48b174#8cbd4f2001a40ee84c444fa94f3eca8f7d48b174"
+    },
+    {
+      "name": "tauri-utils",
+      "version": "2.10.4",
+      "source": "git+https://github.com/tauri-apps/tauri?rev=8cbd4f2001a40ee84c444fa94f3eca8f7d48b174#8cbd4f2001a40ee84c444fa94f3eca8f7d48b174"
+    }
+  ],
+  "registry_glib": [
+    "0.22.11"
+  ],
+  "vendored_glib": false
+}

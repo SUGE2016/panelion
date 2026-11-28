@@ -1,0 +1,26 @@
+allprojects {
+    afterEvaluate { project ->
+        if (project == rootProject) {
+            tasks.register('auditBuildDependencies') {
+                doLast {
+                    def rows = []
+                    rootProject.allprojects.each { p ->
+                        def cp = p.buildscript.configurations.findByName('classpath')
+                        if (cp != null) {
+                            cp.resolvedConfiguration.resolvedArtifacts.each { a ->
+                                rows << [scope: 'Gradle build', name: a.moduleVersion.id.group + ':' + a.name, version: a.moduleVersion.id.version]
+                            }
+                        }
+                        def runtime = p.configurations.findByName('releaseRuntimeClasspath')
+                        if (runtime != null) {
+                            runtime.resolvedConfiguration.resolvedArtifacts.each { a ->
+                                rows << [scope: 'Android runtime', name: a.moduleVersion.id.group + ':' + a.name, version: a.moduleVersion.id.version]
+                            }
+                        }
+                    }
+                    new File(rootProject.property('auditOutput')).text = groovy.json.JsonOutput.toJson(rows.unique())
+                }
+            }
+        }
+    }
+}

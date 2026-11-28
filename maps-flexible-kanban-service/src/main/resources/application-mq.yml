@@ -1,0 +1,15 @@
+kanban:
+  broker:
+    type: amqp
+  mq:
+    call-back:
+      exchange: event.call.back
+      method: topic
+      routing-key: callback
+      queue: event-call-back
+    flow:
+      exchange: flow.new
+  web:
+    rabbitmq:
+      queue: fits.ui
+      exchange: fitsUi.exchange

@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application
+        android:name=".MapsApplication"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/maps"
+        android:label="MAPS"
+        android:supportsRtl="true"
+        android:theme="@style/AppTheme"
+        tools:replace="android:label,android:allowBackup"
+        tools:targetApi="s">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <!-- 下面两行是让 App 成为可选主屏幕的关键 -->
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".SettingsActivity" />
+        <activity android:name=".PasswordVerifyActivity" />
+        <activity android:name=".UpdatePasswordActivity" />
+        <activity android:name=".VoicePlayActivity" />
+        <activity android:name=".RFIDTestActivity" />
+
+        <service android:name=".service.MQKeepAliveService"
+            android:foregroundServiceType="remoteMessaging" />
+        <service android:name=".service.BootUpService" android:exported="true" />
+        <receiver
+            android:name=".broadcast.ReceiverScanCodeBroadcast"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <!-- 监听系统广播：电量不足 -->
+                <action android:name="android.intent.action.BATTERY_LOW"/>
+                <!-- 扫码广播 -->
+                <action android:name="com.sunmi.scanner.ACTION_DATA_CODE_RECEIVED"/>
+                <!-- 开机完成 -->
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+
+            </intent-filter>
+        </receiver>
+    </application>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.DISABLE_KEYGUARD" />
+
+    <queries>
+        <package android:name="com.sunmi.scanner" />
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+</manifest>

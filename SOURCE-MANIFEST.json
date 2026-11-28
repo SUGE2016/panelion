@@ -1,0 +1,52 @@
+{
+  "repository": "https://github.com/HQIT/panelion",
+  "modules": [
+    {
+      "module": "maps-flexible-kanban-viewer",
+      "path": "maps-flexible-kanban-viewer",
+      "license": "ECNU custom source license"
+    },
+    {
+      "module": "maps-flexible-kanban-service",
+      "path": "maps-flexible-kanban-service",
+      "license": "ECNU custom source license"
+    },
+    {
+      "module": "maps-flexible-kanban-widgets",
+      "path": "maps-flexible-kanban-widgets",
+      "license": "ECNU custom source license"
+    },
+    {
+      "module": "hqit-kanban-cli",
+      "path": "hqit-kanban-cli",
+      "license": "ECNU custom source license"
+    },
+    {
+      "module": "maps-flexible-kanban-manager",
+      "path": "maps-flexible-kanban-manager",
+      "license": "ECNU custom source license"
+    },
+    {
+      "module": "maps-flexible-kanban-android",
+      "path": "maps-flexible-kanban-android",
+      "license": "ECNU custom source license"
+    },
+    {
+      "module": "s3box",
+      "path": "s3box",
+      "license": "Apache-2.0"
+    },
+    {
+      "module": "maps-flexible-kanban-desktop",
+      "path": "maps-flexible-kanban-desktop",
+      "license": "ECNU custom source license"
+    },
+    {
+      "module": "hqit-IdP-OIDC",
+      "path": "hqit-IdP-OIDC",
+      "license": "ECNU custom source license"
+    }
+  ],
+  "third_party_notices": "THIRD-PARTY-NOTICES.md",
+  "desktop_upstream": "UPSTREAM-DEPENDENCIES.json"
+}

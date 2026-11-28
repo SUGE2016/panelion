@@ -1,0 +1,5 @@
+{
+  "kanbanApiUrl": "/flexible-kanban",
+  "auth": "local",
+  "ssoAuthorize": "/flexible-kanban/auth/sso/authorize"
+}

@@ -1,0 +1,14 @@
+{
+  "name": "NumberInput",
+  "tag": "kb-number-input",
+  "runtime": "vue2",
+  "kind": "core",
+  "version": "v1.0.0",
+  "description": "亮度滑条，松手发出 change",
+  "entry": "src/NumberInput.vue",
+  "icon": "icon.png",
+  "emits": [
+    { "name": "change", "kind": "action" }
+  ],
+  "listens": []
+}

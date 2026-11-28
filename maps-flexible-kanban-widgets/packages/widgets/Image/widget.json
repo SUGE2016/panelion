@@ -1,0 +1,20 @@
+{
+  "name": "Image",
+  "tag": "kb-image",
+  "runtime": "vue2",
+  "kind": "core",
+  "version": "v1.0.3",
+  "description": "显示图片，可配地址或听事件里的 url",
+  "entry": "src/Image.vue",
+  "icon": "icon.png",
+  "emits": [],
+  "listens": [
+    { "name": "in", "kind": "inbound" }
+  ],
+  "properties": [
+    { "key": "src", "label": "默认图片", "element": "el-input", "type": "textarea", "rows": 4, "value": "", "customized": false },
+    { "key": "placeholder", "label": "占位图片", "element": "el-input", "type": "textarea", "rows": 4, "value": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMjAiIGhlaWdodD0iMjQwIiB2aWV3Qm94PSIwIDAgMzIwIDI0MCI+PHJlY3Qgd2lkdGg9IjMyMCIgaGVpZ2h0PSIyNDAiIGZpbGw9IiNmMmY0ZjciLz48cmVjdCB4PSIxMTAiIHk9IjcwIiB3aWR0aD0iMTAwIiBoZWlnaHQ9IjgwIiBmaWxsPSJub25lIiBzdHJva2U9IiM5OGEyYjMiIHN0cm9rZS13aWR0aD0iNCIgcng9IjgiLz48Y2lyY2xlIGN4PSIxNDAiIGN5PSIxMDAiIHI9IjEwIiBmaWxsPSIjOThhMmIzIi8+PHBhdGggZD0iTTEyMCAxNDBsMzAtMjggMjUgMjIgMTUtMTIgMzAgMTgiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzk4YTJiMyIgc3Ryb2tlLXdpZHRoPSI0Ii8+PC9zdmc+", "customized": false },
+    { "key": "background", "label": "背景", "element": "el-input", "value": "", "customized": false },
+    { "key": "border", "label": "边框", "element": "el-input", "value": "", "customized": false }
+  ]
+}

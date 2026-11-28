@@ -1,0 +1,123 @@
+"""Run the same core quality gate locally and in GitHub Actions."""
+
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def run(command, directory=ROOT, env=None):
+    print("CHECK", directory.name, " ".join(command), flush=True)
+    subprocess.run(command, cwd=directory, env=env, check=True)
+
+
+def main():
+    run(
+        [
+            sys.executable,
+            "-m",
+            "ruff",
+            "check",
+            "scripts",
+            "examples",
+            "hqit-kanban-cli",
+            "hqit-IdP-OIDC",
+        ]
+    )
+    run([sys.executable, "-m", "ruff", "format", "--check", "scripts", "examples"])
+    run([sys.executable, "scripts/check_metadata.py"])
+    run([sys.executable, "scripts/check_desktop_dependencies.py"])
+    run([sys.executable, "scripts/check_java_format.py"])
+    run([sys.executable, "scripts/test_dependency_audit.py"])
+    run(["sh", "mvnw", "-B", "test", "package"], ROOT / "maps-flexible-kanban-service")
+    run(["cargo", "build", "--release", "--locked"], ROOT / "s3box")
+    run(["cargo", "test", "--locked"], ROOT / "s3box")
+    run([sys.executable, "scripts/test_upload_limits.py"])
+    run(
+        [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"],
+        ROOT / "hqit-kanban-cli",
+    )
+
+    run([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"], ROOT / "hqit-IdP-OIDC")
+
+    run(["node", "--test", "tests/state.test.cjs"], ROOT / "maps-flexible-kanban-widgets")
+    with tempfile.TemporaryDirectory(prefix="kanban-desktop-tests-") as directory:
+        binary = str(Path(directory) / "config-path-tests")
+        run(
+            [
+                "rustc",
+                "--test",
+                "maps-flexible-kanban-desktop/src-tauri/src/config_path.rs",
+                "-o",
+                binary,
+            ]
+        )
+        run([binary])
+
+    env = os.environ.copy()
+    env.update(
+        CYPRESS_INSTALL_BINARY="0", NODE_OPTIONS="--openssl-legacy-provider", HUSKY="0", CI="true"
+    )
+    registry = os.environ.get("NPM_CONFIG_REGISTRY", "https://registry.npmjs.org")
+    manager = ROOT / "maps-flexible-kanban-manager"
+    run(
+        ["npm", "ci", "--ignore-scripts", "--registry=" + registry, "--no-audit", "--no-fund"],
+        manager,
+        env,
+    )
+    run([sys.executable, "scripts/check_frontend.py"], env=env)
+    run(
+        [
+            "node",
+            "node_modules/prettier/bin/prettier.cjs",
+            "--check",
+            "src/env.d.ts",
+            "src/types/router.ts",
+            "src/utils/permission.ts",
+            "tests/parseWidgetMeta.test.ts",
+            "tests/request.test.ts",
+            "tests/list-races.test.ts",
+            "tests/warning-regressions.test.ts",
+            "src/service/index.ts",
+            "src/service/authPolicy.ts",
+            "src/hooks/useTable.ts",
+            "src/types/api.ts",
+            "src/utils/value.ts",
+        ],
+        manager,
+        env,
+    )
+    run(["node", "node_modules/vue-tsc/bin/vue-tsc.js", "--noEmit"], manager, env)
+    run(["npm", "run", "test", "--", "--run"], manager, env)
+    run(["npm", "run", "build"], manager, env)
+
+    viewer = ROOT / "maps-flexible-kanban-viewer"
+    run(["npm", "ci", "--registry=" + registry, "--no-audit", "--no-fund"], viewer, env)
+    run(
+        ["node", "node_modules/eslint/bin/eslint.js", "src", "tests/unit", "--ext", ".vue,.js"],
+        viewer,
+        env,
+    )
+    run(["npm", "run", "test:unit", "--", "--reporter", "dot"], viewer, env)
+    run(["npm", "run", "build"], viewer, env)
+    run([sys.executable, "scripts/test_dev_servers.py"])
+    run([sys.executable, "scripts/test_auth.py"])
+    run([sys.executable, "scripts/test_vendor_runtime.py"])
+    run([sys.executable, "scripts/test_demo_browser.py"])
+    desktop = ROOT / "maps-flexible-kanban-desktop"
+    run(
+        ["npm", "ci", "--ignore-scripts", "--registry=" + registry, "--no-audit", "--no-fund"],
+        desktop,
+        env,
+    )
+    run(["npm", "run", "build"], desktop, env)
+    run([sys.executable, "scripts/test_backup_csp.py"])
+
+    print("PASS: all core CI checks", flush=True)
+
+
+if __name__ == "__main__":
+    main()

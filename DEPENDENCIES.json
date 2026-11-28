@@ -1,0 +1,954 @@
+[
+  {
+    "module": "maps-flexible-kanban-desktop",
+    "kind": "dependencies",
+    "name": "vue",
+    "requested": "^3.5.13",
+    "installed": "3.5.42",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-desktop",
+    "kind": "dependencies",
+    "name": "@tauri-apps/api",
+    "requested": "^2",
+    "installed": "2.11.1",
+    "declared_license": "Apache-2.0 OR MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-desktop",
+    "kind": "devDependencies",
+    "name": "@vitejs/plugin-vue",
+    "requested": "^6.0.7",
+    "installed": "6.0.8",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-desktop",
+    "kind": "devDependencies",
+    "name": "typescript",
+    "requested": "~6.0.3",
+    "installed": "6.0.3",
+    "declared_license": "Apache-2.0"
+  },
+  {
+    "module": "maps-flexible-kanban-desktop",
+    "kind": "devDependencies",
+    "name": "vite",
+    "requested": "^8.0.16",
+    "installed": "8.4.0",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-desktop",
+    "kind": "devDependencies",
+    "name": "vue-tsc",
+    "requested": "^3.3.5",
+    "installed": "3.3.11",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-desktop",
+    "kind": "devDependencies",
+    "name": "@tauri-apps/cli",
+    "requested": "^2",
+    "installed": "2.11.4",
+    "declared_license": "Apache-2.0 OR MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-manager",
+    "kind": "dependencies",
+    "name": "@element-plus/icons-vue",
+    "requested": "^2.3.1",
+    "installed": "2.3.2",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-manager",
+    "kind": "dependencies",
+    "name": "axios",
+    "requested": "^1.13.2",
+    "installed": "1.21.1",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-manager",
+    "kind": "dependencies",
+    "name": "echarts",
+    "requested": "^6.0.0",
+    "installed": "6.1.0",
+    "declared_license": "Apache-2.0"
+  },
+  {
+    "module": "maps-flexible-kanban-manager",
+    "kind": "dependencies",
+    "name": "element-plus",
+    "requested": "^2.6.3",
+    "installed": "2.14.8",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-manager",
+    "kind": "dependencies",
+    "name": "pinia",
+    "requested": "^2.1.7",
+    "installed": "2.3.1",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-manager",
+    "kind": "dependencies",
+    "name": "qs",
+    "requested": "^6.14.1",
+    "installed": "6.17.1",
+    "declared_license": "BSD-3-Clause"
+  },
+  {
+    "module": "maps-flexible-kanban-manager",
+    "kind": "dependencies",
+    "name": "vue",
+    "requested": "^3.4.21",
+    "installed": "3.5.46",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-manager",
+    "kind": "dependencies",
+    "name": "vue-i18n",
+    "requested": "^11.0.0",
+    "installed": "11.4.24",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-manager",
+    "kind": "dependencies",
+    "name": "vue-router",
+    "requested": "^4.3.0",
+    "installed": "4.6.5",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-manager",
+    "kind": "devDependencies",
+    "name": "@commitlint/cli",
+    "requested": "^18.6.0",
+    "installed": "18.6.1",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-manager",
+    "kind": "devDependencies",
+    "name": "@commitlint/config-conventional",
+    "requested": "^18.6.0",
+    "installed": "18.6.3",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-manager",
+    "kind": "devDependencies",
+    "name": "@types/qs",
+    "requested": "^6.14.0",
+    "installed": "6.15.1",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-manager",
+    "kind": "devDependencies",
+    "name": "@typescript-eslint/eslint-plugin",
+    "requested": "^7.1.0",
+    "installed": "7.18.0",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-manager",
+    "kind": "devDependencies",
+    "name": "@typescript-eslint/parser",
+    "requested": "^7.1.0",
+    "installed": "7.18.0",
+    "declared_license": "BSD-2-Clause"
+  },
+  {
+    "module": "maps-flexible-kanban-manager",
+    "kind": "devDependencies",
+    "name": "@vitejs/plugin-vue",
+    "requested": "5.2.4",
+    "installed": "5.2.4",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-manager",
+    "kind": "devDependencies",
+    "name": "@vitejs/plugin-vue-jsx",
+    "requested": "4.2.0",
+    "installed": "4.2.0",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-manager",
+    "kind": "devDependencies",
+    "name": "@vitest/coverage-v8",
+    "requested": "3.2.7",
+    "installed": "3.2.7",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-manager",
+    "kind": "devDependencies",
+    "name": "@vitest/ui",
+    "requested": "3.2.7",
+    "installed": "3.2.7",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-manager",
+    "kind": "devDependencies",
+    "name": "@vue/test-utils",
+    "requested": "^2.4.5",
+    "installed": "2.4.11",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-manager",
+    "kind": "devDependencies",
+    "name": "autoprefixer",
+    "requested": "^10.4.19",
+    "installed": "10.7.0",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-manager",
+    "kind": "devDependencies",
+    "name": "eslint",
+    "requested": "^8.57.0",
+    "installed": "8.57.1",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-manager",
+    "kind": "devDependencies",
+    "name": "eslint-plugin-vue",
+    "requested": "^9.23.0",
+    "installed": "9.33.0",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-manager",
+    "kind": "devDependencies",
+    "name": "husky",
+    "requested": "^9.0.11",
+    "installed": "9.1.7",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-manager",
+    "kind": "devDependencies",
+    "name": "jsdom",
+    "requested": "^24.0.0",
+    "installed": "24.1.3",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-manager",
+    "kind": "devDependencies",
+    "name": "lint-staged",
+    "requested": "^15.2.0",
+    "installed": "15.5.2",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-manager",
+    "kind": "devDependencies",
+    "name": "pinia-plugin-persistedstate",
+    "requested": "^3.2.1",
+    "installed": "3.2.3",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-manager",
+    "kind": "devDependencies",
+    "name": "postcss",
+    "requested": "^8.4.38",
+    "installed": "8.5.34",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-manager",
+    "kind": "devDependencies",
+    "name": "postcss-pxtorem",
+    "requested": "^6.1.0",
+    "installed": "6.1.0",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-manager",
+    "kind": "devDependencies",
+    "name": "prettier",
+    "requested": "^3.2.5",
+    "installed": "3.10.1",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-manager",
+    "kind": "devDependencies",
+    "name": "sass",
+    "requested": "^1.97.2",
+    "installed": "1.108.2",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-manager",
+    "kind": "devDependencies",
+    "name": "tailwindcss",
+    "requested": "^3.4.1",
+    "installed": "3.4.19",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-manager",
+    "kind": "devDependencies",
+    "name": "tsx",
+    "requested": "^4.21.0",
+    "installed": "4.23.15",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-manager",
+    "kind": "devDependencies",
+    "name": "typescript",
+    "requested": "^5.4.2",
+    "installed": "5.9.3",
+    "declared_license": "Apache-2.0"
+  },
+  {
+    "module": "maps-flexible-kanban-manager",
+    "kind": "devDependencies",
+    "name": "unplugin-auto-import",
+    "requested": "^0.17.5",
+    "installed": "0.17.8",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-manager",
+    "kind": "devDependencies",
+    "name": "unplugin-vue-components",
+    "requested": "^0.26.0",
+    "installed": "0.26.0",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-manager",
+    "kind": "devDependencies",
+    "name": "vite",
+    "requested": "6.4.6",
+    "installed": "6.4.6",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-manager",
+    "kind": "devDependencies",
+    "name": "vitest",
+    "requested": "3.2.7",
+    "installed": "3.2.7",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-manager",
+    "kind": "devDependencies",
+    "name": "vue-tsc",
+    "requested": "^2.0.6",
+    "installed": "2.2.12",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "dependencies",
+    "name": "@antv/x6",
+    "requested": "^1.30.1",
+    "installed": "1.35.1",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "dependencies",
+    "name": "@antv/x6-vue-shape",
+    "requested": "^1.4.2",
+    "installed": "1.5.4",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "dependencies",
+    "name": "@vue/composition-api",
+    "requested": "^1.7.0",
+    "installed": "1.7.2",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "dependencies",
+    "name": "axios",
+    "requested": "1.21.1",
+    "installed": "1.21.1",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "dependencies",
+    "name": "core-js",
+    "requested": "^3.6.5",
+    "installed": "3.51.0",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "dependencies",
+    "name": "default-passive-events",
+    "requested": "^2.0.0",
+    "installed": "2.0.0",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "dependencies",
+    "name": "echarts",
+    "requested": "^5.2.2",
+    "installed": "5.6.0",
+    "declared_license": "Apache-2.0"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "dependencies",
+    "name": "element-ui",
+    "requested": "^2.15.1",
+    "installed": "2.15.14",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "dependencies",
+    "name": "hqit-plugin",
+    "requested": "^1.2.8",
+    "installed": "1.2.13",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "dependencies",
+    "name": "insert-css",
+    "requested": "^2.0.0",
+    "installed": "2.0.0",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "dependencies",
+    "name": "mta-h5-analysis",
+    "requested": "^2.0.19",
+    "installed": "2.0.19",
+    "declared_license": null
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "dependencies",
+    "name": "postcss-pxtorem",
+    "requested": "^5.1.1",
+    "installed": "5.1.1",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "dependencies",
+    "name": "screenfull",
+    "requested": "^5.1.0",
+    "installed": "5.2.0",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "dependencies",
+    "name": "view-design",
+    "requested": "^4.7.0",
+    "installed": "4.7.0",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "dependencies",
+    "name": "vue",
+    "requested": "2.6.14",
+    "installed": "2.6.14",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "dependencies",
+    "name": "vue-i18n",
+    "requested": "^8.14.1",
+    "installed": "8.28.2",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "dependencies",
+    "name": "vue-router",
+    "requested": "^3.2.0",
+    "installed": "3.6.5",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "dependencies",
+    "name": "vue-virtual-scroller",
+    "requested": "^1.0.10",
+    "installed": "1.1.2",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "dependencies",
+    "name": "vuedraggable",
+    "requested": "^2.24.3",
+    "installed": "2.24.3",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "dependencies",
+    "name": "vuex",
+    "requested": "^3.4.0",
+    "installed": "3.6.2",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "devDependencies",
+    "name": "@vue/cli-plugin-babel",
+    "requested": "5.0.9",
+    "installed": "5.0.9",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "devDependencies",
+    "name": "@vue/cli-plugin-eslint",
+    "requested": "5.0.9",
+    "installed": "5.0.9",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "devDependencies",
+    "name": "@vue/cli-plugin-router",
+    "requested": "5.0.9",
+    "installed": "5.0.9",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "devDependencies",
+    "name": "@vue/cli-plugin-unit-mocha",
+    "requested": "5.0.9",
+    "installed": "5.0.9",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "devDependencies",
+    "name": "@vue/cli-plugin-vuex",
+    "requested": "5.0.9",
+    "installed": "5.0.9",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "devDependencies",
+    "name": "@vue/cli-service",
+    "requested": "5.0.9",
+    "installed": "5.0.9",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "devDependencies",
+    "name": "@vue/eslint-config-prettier",
+    "requested": "^6.0.0",
+    "installed": "6.0.0",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "devDependencies",
+    "name": "@vue/test-utils",
+    "requested": "^1.0.3",
+    "installed": "1.3.6",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "devDependencies",
+    "name": "autoprefixer",
+    "requested": "10.7.0",
+    "installed": "10.7.0",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "devDependencies",
+    "name": "babel-eslint",
+    "requested": "^10.1.0",
+    "installed": "10.1.0",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "devDependencies",
+    "name": "babel-plugin-component",
+    "requested": "^1.1.1",
+    "installed": "1.1.1",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "devDependencies",
+    "name": "babel-plugin-import",
+    "requested": "^1.13.3",
+    "installed": "1.13.8",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "devDependencies",
+    "name": "chai",
+    "requested": "^4.1.2",
+    "installed": "4.5.0",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "devDependencies",
+    "name": "eslint",
+    "requested": "7.32.0",
+    "installed": "7.32.0",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "devDependencies",
+    "name": "eslint-plugin-prettier",
+    "requested": "^3.1.3",
+    "installed": "3.4.1",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "devDependencies",
+    "name": "eslint-plugin-vue",
+    "requested": "7.20.0",
+    "installed": "7.20.0",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "devDependencies",
+    "name": "prettier",
+    "requested": "^1.19.1",
+    "installed": "1.19.1",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "devDependencies",
+    "name": "sass",
+    "requested": "^1.26.5",
+    "installed": "1.108.2",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "devDependencies",
+    "name": "sass-loader",
+    "requested": "13.3.3",
+    "installed": "13.3.3",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "devDependencies",
+    "name": "vue-template-compiler",
+    "requested": "2.6.14",
+    "installed": "2.6.14",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "devDependencies",
+    "name": "@babel/plugin-proposal-optional-chaining",
+    "requested": "7.14.5",
+    "installed": "7.14.5",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "devDependencies",
+    "name": "@babel/plugin-proposal-numeric-separator",
+    "requested": "7.14.5",
+    "installed": "7.14.5",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-widgets/build/pack",
+    "kind": "dependencies",
+    "name": "@babel/core",
+    "requested": "^7.25.2",
+    "installed": "7.29.13",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-widgets/build/pack",
+    "kind": "dependencies",
+    "name": "@babel/preset-env",
+    "requested": "^7.25.4",
+    "installed": "7.29.14",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-widgets/build/pack",
+    "kind": "dependencies",
+    "name": "@babel/preset-react",
+    "requested": "^7.25.9",
+    "installed": "7.29.7",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-widgets/build/pack",
+    "kind": "dependencies",
+    "name": "@vue/compiler-sfc",
+    "requested": "3.5.46",
+    "installed": "3.5.46",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-widgets/build/pack",
+    "kind": "dependencies",
+    "name": "autoprefixer",
+    "requested": "^10.4.20",
+    "installed": "10.7.0",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-widgets/build/pack",
+    "kind": "dependencies",
+    "name": "axios",
+    "requested": "1.21.1",
+    "installed": "1.21.1",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-widgets/build/pack",
+    "kind": "dependencies",
+    "name": "babel-loader",
+    "requested": "^8.4.1",
+    "installed": "8.4.1",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-widgets/build/pack",
+    "kind": "dependencies",
+    "name": "css-loader",
+    "requested": "^5.2.7",
+    "installed": "5.2.7",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-widgets/build/pack",
+    "kind": "dependencies",
+    "name": "echarts",
+    "requested": "^5.2.2",
+    "installed": "5.6.0",
+    "declared_license": "Apache-2.0"
+  },
+  {
+    "module": "maps-flexible-kanban-widgets/build/pack",
+    "kind": "dependencies",
+    "name": "element-ui",
+    "requested": "2.15.1",
+    "installed": "2.15.1",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-widgets/build/pack",
+    "kind": "dependencies",
+    "name": "jsdom",
+    "requested": "^16.7.0",
+    "installed": "16.7.0",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-widgets/build/pack",
+    "kind": "dependencies",
+    "name": "postcss",
+    "requested": "8.5.34",
+    "installed": "8.5.34",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-widgets/build/pack",
+    "kind": "dependencies",
+    "name": "postcss-loader",
+    "requested": "^4.3.0",
+    "installed": "4.3.0",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-widgets/build/pack",
+    "kind": "dependencies",
+    "name": "postcss-pxtorem",
+    "requested": "^5.1.1",
+    "installed": "5.1.1",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-widgets/build/pack",
+    "kind": "dependencies",
+    "name": "react",
+    "requested": "18.3.1",
+    "installed": "18.3.1",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-widgets/build/pack",
+    "kind": "dependencies",
+    "name": "react-dom",
+    "requested": "18.3.1",
+    "installed": "18.3.1",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-widgets/build/pack",
+    "kind": "dependencies",
+    "name": "rimraf",
+    "requested": "^3.0.2",
+    "installed": "3.0.2",
+    "declared_license": "ISC"
+  },
+  {
+    "module": "maps-flexible-kanban-widgets/build/pack",
+    "kind": "dependencies",
+    "name": "sass",
+    "requested": "^1.79.4",
+    "installed": "1.108.2",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-widgets/build/pack",
+    "kind": "dependencies",
+    "name": "sass-loader",
+    "requested": "^10.5.2",
+    "installed": "10.5.2",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-widgets/build/pack",
+    "kind": "dependencies",
+    "name": "terser-webpack-plugin",
+    "requested": "5.6.1",
+    "installed": "5.6.1",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-widgets/build/pack",
+    "kind": "dependencies",
+    "name": "url-loader",
+    "requested": "^4.1.1",
+    "installed": "4.1.1",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-widgets/build/pack",
+    "kind": "dependencies",
+    "name": "vue",
+    "requested": "2.6.14",
+    "installed": "2.6.14",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-widgets/build/pack",
+    "kind": "dependencies",
+    "name": "vue-loader",
+    "requested": "^15.11.1",
+    "installed": "15.11.1",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-widgets/build/pack",
+    "kind": "dependencies",
+    "name": "vue-loader-v17",
+    "requested": "npm:vue-loader@17.4.2",
+    "installed": "17.4.2",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-widgets/build/pack",
+    "kind": "dependencies",
+    "name": "vue-style-loader",
+    "requested": "^4.1.3",
+    "installed": "4.1.3",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-widgets/build/pack",
+    "kind": "dependencies",
+    "name": "vue-template-compiler",
+    "requested": "2.6.14",
+    "installed": "2.6.14",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-widgets/build/pack",
+    "kind": "dependencies",
+    "name": "vue3",
+    "requested": "npm:vue@3.5.46",
+    "installed": "3.5.46",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-widgets/build/pack",
+    "kind": "dependencies",
+    "name": "vuex",
+    "requested": "3.4.0",
+    "installed": "3.4.0",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-widgets/build/pack",
+    "kind": "dependencies",
+    "name": "webpack",
+    "requested": "^5.94.0",
+    "installed": "5.113.0",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-widgets/build/pack",
+    "kind": "devDependencies",
+    "name": "@babel/register",
+    "requested": "^7.29.7",
+    "installed": "7.29.13",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-widgets/build/pack",
+    "kind": "devDependencies",
+    "name": "chai",
+    "requested": "^4.5.0",
+    "installed": "4.5.0",
+    "declared_license": "MIT"
+  },
+  {
+    "module": "maps-flexible-kanban-widgets/build/pack",
+    "kind": "devDependencies",
+    "name": "mocha",
+    "requested": "^10.8.2",
+    "installed": "10.8.2",
+    "declared_license": "MIT"
+  }
+]

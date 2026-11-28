@@ -1,0 +1,1 @@
+module.exports = {outputDir: "dist/import", clean: true, minify: true, sourceMap: false, manifest: true, validate: true, sources: [{type: "projects", dir: "packages/widgets"}, {dir: "packages/core", recursive: true, include: ["B_*.vue", "**/B_*.vue"], exclude: ["**/Modal/**"]}]};

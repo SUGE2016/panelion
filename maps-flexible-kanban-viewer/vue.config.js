@@ -1,0 +1,27 @@
+let local = {}
+try {
+    local = require("./vue.config.local.js")
+} catch (e) {
+    local = {}
+}
+
+module.exports = {
+    runtimeCompiler: true,
+    devServer: { host: "127.0.0.1" },
+    publicPath: "./",
+    chainWebpack: (config) => {
+        config.plugin("html").tap((args) => {
+            args[0].title = "柔性看板";
+            return args;
+        });
+    },
+    css: {
+        loaderOptions: {
+            scss: {
+                additionalData: `@import "./src/assets/styles/global.scss";`,
+            },
+        },
+    },
+    productionSourceMap: false,
+    ...local,
+}

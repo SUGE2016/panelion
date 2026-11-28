@@ -1,0 +1,194 @@
+{
+  "Setting_CT_Overview": {
+    "read": "1"
+  },
+  "Task": {
+    "replanning": "1",
+    "updategantt": "1",
+    "read": "1",
+    "updatenode": "1",
+    "import": "1",
+    "deletenode": "1",
+    "addnode": "1",
+    "ISMQ": "1",
+    "export": "1",
+    "deleteplan": "1"
+  },
+  "ScheduleMgt": {
+    "read": "1"
+  },
+  "Setting_OEE": {
+    "read": "1"
+  },
+  "setting_BomTplt": {
+    "read": "1"
+  },
+  "wcs_stock": {
+    "read": "1"
+  },
+  "project_putIn": {
+    "read": "1"
+  },
+  "project_area": {
+    "read": "1"
+  },
+  "FlexKanban": {
+    "read": "1"
+  },
+  "Flex_Manage": {
+    "read": "1"
+  },
+  "Flex_Manage_Widget": {
+    "read": "1"
+  },
+  "Flex_Manage_WidgetGroup": {
+    "read": "1"
+  },
+  "FlexKanban_widget": {
+    "read": "1"
+  },
+  "Setting_Resource": {
+    "read": "1"
+  },
+  "wcs_project": {
+    "read": "1"
+  },
+  "Flex_AppList": {
+    "read": "1"
+  },
+  "Shutdown_Mgt": {
+    "add": "1",
+    "read": "1",
+    "update": "1",
+    "delete": "1"
+  },
+  "Shutdown_Plan": {
+    "add": "1",
+    "read": "1",
+    "import": "1",
+    "update": "1",
+    "delete": "1",
+    "export": "1"
+  },
+  "Setting_MGrouping": {
+    "read": "1"
+  },
+  "ScheduleMgt_Plan": {
+    "read": "1"
+  },
+  "Flex_AppManage": {
+    "read": "1"
+  },
+  "wcs": {
+    "read": "1"
+  },
+  "Setting": {
+    "read": "1"
+  },
+  "Setting_CT_Multi": {
+    "read": "1"
+  },
+  "ScheduleMgt_Log": {
+    "read": "1"
+  },
+  "MacKanban": {
+    "read": "1",
+    "reset": "1",
+    "cgcell": "1"
+  },
+  "Setting_Cell": {
+    "read": "1"
+  },
+  "Shutdown": {
+    "read": "1"
+  },
+  "User_AuthMgt": {
+    "read": "1"
+  },
+  "Setting_BOM": {
+    "read": "1"
+  },
+  "Balance": {
+    "read": "1",
+    "import": "1",
+    "export": "1"
+  },
+  "Setting_Config": {
+    "read": "1"
+  },
+  "wcs_history": {
+    "read": "1"
+  },
+  "User": {
+    "read": "1"
+  },
+  "Setting_Line": {
+    "read": "1"
+  },
+  "Flex_Setting": {
+    "read": "1"
+  },
+  "Setting_CO": {
+    "read": "1"
+  },
+  "wcs_mapInfo": {
+    "read": "1"
+  },
+  "Setting_ShiftMGT": {
+    "read": "1"
+  },
+  "wcs_settings": {
+    "read": "1"
+  },
+  "User_RoleMgt": {
+    "read": "1"
+  },
+  "project_pull": {
+    "read": "1"
+  },
+  "Setting_CT_Change": {
+    "read": "1"
+  },
+  "StockMon": {
+    "read": "1",
+    "import": "1",
+    "update": "1",
+    "export": "1"
+  },
+  "project_out": {
+    "read": "1"
+  },
+  "Setting_SP": {
+    "read": "1"
+  },
+  "Home": {
+    "read": "1"
+  },
+  "wcs_mapList": {
+    "read": "1"
+  },
+  "project_empty": {
+    "read": "1"
+  },
+  "project_task": {
+    "read": "1"
+  },
+  "project_location": {
+    "read": "1"
+  },
+  "User_UserMgt": {
+    "read": "1"
+  },
+  "Setting_CT": {
+    "read": "1"
+  },
+  "Setting_Process": {
+    "read": "1"
+  },
+  "FlexKanban_wgroup": {
+    "read": "1"
+  },
+  "project_push": {
+    "read": "1"
+  }
+}

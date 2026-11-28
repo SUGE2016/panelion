@@ -1,0 +1,19 @@
+{
+  "name": "TextInput",
+  "tag": "kb-text-input",
+  "runtime": "vue2",
+  "kind": "core",
+  "version": "v1.0.1",
+  "description": "文本输入，回车提交。空闲时收扫码，不抢其它输入框。",
+  "entry": "src/TextInput.vue",
+  "icon": "icon.png",
+  "emits": [
+    { "name": "submit", "kind": "action" }
+  ],
+  "listens": [],
+  "properties": [
+    { "key": "placeholder", "label": "占位文字", "element": "el-input", "value": "输入后回车", "customized": false },
+    { "key": "hidden", "label": "隐藏输入框", "element": "el-switch", "value": false, "customized": false },
+    { "key": "idleCapture", "label": "空闲时收扫码", "element": "el-switch", "value": true, "customized": false }
+  ]
+}

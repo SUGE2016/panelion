@@ -1,0 +1,14 @@
+{
+  "name": "core",
+  "namespace": "B",
+  "version": "1.0.0",
+  "kind": "core",
+  "description": "Client 唯一允许内建的底层组件",
+  "widgets": [
+    "B_Iframe",
+    "B_Switch",
+    "B_Table",
+    "B_Card",
+    "B_DateTimePicker"
+  ]
+}

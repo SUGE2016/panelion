@@ -1,0 +1,25 @@
+{
+  "name": "Select",
+  "tag": "kb-select",
+  "runtime": "vue2",
+  "kind": "core",
+  "version": "v1.0.0",
+  "description": "下拉选择。候选来自属性 options 或 listen 结果；变化 emit change。",
+  "entry": "src/Select.vue",
+  "icon": "icon.png",
+  "emits": [
+    { "name": "init", "kind": "lifecycle" },
+    { "name": "change", "kind": "action" }
+  ],
+  "listens": [
+    { "name": "in", "kind": "inbound" }
+  ],
+  "properties": [
+    { "key": "label", "label": "标签", "element": "el-input", "value": "", "customized": false },
+    { "key": "placeholder", "label": "占位文字", "element": "el-input", "value": "请选择", "customized": false },
+    { "key": "options", "label": "静态候选（JSON）", "element": "el-input", "value": "[{\"key\":\"ok\",\"value\":\"OK\"},{\"key\":\"ng\",\"value\":\"NG\"}]", "customized": false },
+    { "key": "multiple", "label": "多选", "element": "el-switch", "value": false, "customized": false },
+    { "key": "disabled", "label": "禁用", "element": "el-switch", "value": false, "customized": false },
+    { "key": "clearable", "label": "可清空", "element": "el-switch", "value": true, "customized": false }
+  ]
+}

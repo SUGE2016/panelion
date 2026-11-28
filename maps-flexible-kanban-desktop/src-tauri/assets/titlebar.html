@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>柔性看板</title>
+    <style>
+      html, body { height: 100%; margin: 0; }
+      body {
+        font-family: "Noto Sans CJK SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+        background: #f4f6f8;
+        color: #334047;
+        user-select: none;
+      }
+      header {
+        height: 40px;
+        display: flex;
+        align-items: center;
+        box-sizing: border-box;
+        padding: 0 6px 0 14px;
+        border-bottom: 1px solid #e1e6ea;
+      }
+      .title {
+        flex: 1;
+        height: 40px;
+        line-height: 40px;
+        font-size: 13px;
+      }
+      .actions { display: flex; align-items: center; }
+      button {
+        width: 36px;
+        height: 32px;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: #334047;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+      }
+      button:hover { background: #e6ebef; }
+      button.close:hover { background: #d64545; color: #fff; }
+      .sep { width: 8px; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="title" data-tauri-drag-region>柔性看板</div>
+      <div class="actions">
+        <button type="button" data-action="fullscreen" aria-label="全屏" title="全屏">
+          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4">
+            <path d="M3 6V3.5h2.5M10.5 3.5H13V6M13 10v2.5h-2.5M5.5 12.5H3V10" />
+          </svg>
+        </button>
+        <button type="button" data-action="settings" aria-label="配置" title="配置">
+          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4">
+            <path d="M2 4.5h12M2 8h12M2 11.5h12" />
+            <circle cx="5.5" cy="4.5" r="1.5" fill="#f4f6f8" />
+            <circle cx="10.5" cy="8" r="1.5" fill="#f4f6f8" />
+            <circle cx="7" cy="11.5" r="1.5" fill="#f4f6f8" />
+          </svg>
+        </button>
+        <span class="sep"></span>
+        <button type="button" data-action="minimize" aria-label="最小化" title="最小化">
+          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4">
+            <path d="M3 8.5h10" />
+          </svg>
+        </button>
+        <button type="button" data-action="maximize" aria-label="最大化" title="最大化">
+          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4">
+            <rect x="3.5" y="3.5" width="9" height="9" rx="1" />
+          </svg>
+        </button>
+        <button type="button" class="close" data-action="close" aria-label="关闭" title="关闭">
+          <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4">
+            <path d="M4 4l8 8M12 4l-8 8" />
+          </svg>
+        </button>
+      </div>
+    </header>
+    <script>
+      document.querySelectorAll("[data-action]").forEach(function (button) {
+        button.addEventListener("click", function () {
+          location.href = "https://desktop.kanban.local/" + button.getAttribute("data-action");
+        });
+      });
+      document.querySelector(".title").addEventListener("dblclick", function () {
+        location.href = "https://desktop.kanban.local/maximize";
+      });
+      document.addEventListener("keydown", function (event) {
+        if (event.key === "Escape") {
+          location.href = "https://desktop.kanban.local/exit-fullscreen";
+        }
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,187 @@
+@font-face {
+  font-family: "iconfont"; /* Project id 3403394 */
+  src: url('iconfont.woff2?t=1663924123243') format('woff2'),
+       url('iconfont.woff?t=1663924123243') format('woff'),
+       url('iconfont.ttf?t=1663924123243') format('truetype');
+}
+
+.iconfont {
+  font-family: "iconfont" !important;
+  font-size: 16px;
+  font-style: normal;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.icon-Add:before {
+  content: "\e6e6";
+}
+
+.icon-app:before {
+  content: "\e629";
+}
+
+.icon-router:before {
+  content: "\e628";
+}
+
+.icon-time:before {
+  content: "\e65f";
+}
+
+.icon-full-container:before {
+  content: "\e627";
+}
+
+.icon-kanban:before {
+  content: "\e626";
+}
+
+.icon-minchute:before {
+  content: "\e625";
+}
+
+.icon-point-lock:before {
+  content: "\e624";
+}
+
+.icon-chute:before {
+  content: "\e623";
+}
+
+.icon-a-pointlock:before {
+  content: "\e622";
+}
+
+.icon-out-full:before {
+  content: "\e621";
+}
+
+.icon-out-empty:before {
+  content: "\e620";
+}
+
+.icon-M-offline:before {
+  content: "\e61f";
+}
+
+.icon-M-change:before {
+  content: "\e61e";
+}
+
+.icon-Machine:before {
+  content: "\e61d";
+}
+
+.icon-lock:before {
+  content: "\e61c";
+}
+
+.icon-isolation:before {
+  content: "\e61b";
+}
+
+.icon-in-full:before {
+  content: "\e61a";
+}
+
+.icon-in-empty:before {
+  content: "\e619";
+}
+
+.icon-emptybox:before {
+  content: "\e618";
+}
+
+.icon-car-full:before {
+  content: "\e617";
+}
+
+.icon-car-empty:before {
+  content: "\e616";
+}
+
+.icon-abnorma:before {
+  content: "\e615";
+}
+
+.icon-timer:before {
+  content: "\e614";
+}
+
+.icon-suoxiao-xiaoping-03:before {
+  content: "\e84f";
+}
+
+.icon-quanping:before {
+  content: "\e63f";
+}
+
+.icon-liebiao:before {
+  content: "\e602";
+}
+
+.icon-yanjing:before {
+  content: "\e661";
+}
+
+.icon-bianji1:before {
+  content: "\e600";
+}
+
+.icon-_back:before {
+  content: "\e613";
+}
+
+.icon-back:before {
+  content: "\e690";
+}
+
+.icon-pages:before {
+  content: "\e612";
+}
+
+.icon-vertical:before {
+  content: "\e611";
+}
+
+.icon-transverse:before {
+  content: "\e610";
+}
+
+.icon-deleting:before {
+  content: "\e60f";
+}
+
+.icon-shezhi:before {
+  content: "\e60e";
+}
+
+.icon-zhuye:before {
+  content: "\e60c";
+}
+
+.icon-tuding:before {
+  content: "\e60a";
+}
+
+.icon-shanchu:before {
+  content: "\e607";
+}
+
+.icon-quxiao:before {
+  content: "\e606";
+}
+
+.icon-page:before {
+  content: "\e604";
+}
+
+.icon-fasongyoujian:before {
+  content: "\e603";
+}
+
+.icon-clayoutnav:before {
+  content: "\e601";
+}
+

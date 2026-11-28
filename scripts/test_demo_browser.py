@@ -1,0 +1,139 @@
+"""Browser acceptance: real login, published dashboard, interaction and reload."""
+
+import functools
+import http.client
+import http.server
+import importlib.util
+import os
+from pathlib import Path
+import threading
+
+from playwright.sync_api import expect, sync_playwright
+from service_fixture import ROOT, ServiceFixture
+
+
+def main():
+    with ServiceFixture() as service:
+        spec = importlib.util.spec_from_file_location("demo", ROOT / "examples/create_demo.py")
+        demo = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(demo)
+        demo.BASE = service.base
+        demo.create(service.login()["access_token"])
+        dist = Path(os.environ.get("KANBAN_VIEWER_DIST", ROOT / "maps-flexible-kanban-viewer/dist"))
+        if not (dist / "index.html").is_file():
+            raise FileNotFoundError("Build Viewer before running the browser test")
+
+        class Handler(http.server.SimpleHTTPRequestHandler):
+            def log_message(self, *_args):
+                pass
+
+            def proxy(self):
+                connection = http.client.HTTPConnection("127.0.0.1", service.port, timeout=20)
+                try:
+                    body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+                    headers = {
+                        k: v
+                        for k, v in self.headers.items()
+                        if k.lower() not in {"host", "connection"}
+                    }
+                    connection.request(self.command, self.path, body=body or None, headers=headers)
+                    response = connection.getresponse()
+                    self.send_response(response.status)
+                    for key, value in response.getheaders():
+                        if key.lower() not in {"transfer-encoding", "connection"}:
+                            self.send_header(key, value)
+                    self.end_headers()
+                    self.wfile.write(response.read())
+                except (BrokenPipeError, TimeoutError, http.client.IncompleteRead):
+                    pass
+                finally:
+                    connection.close()
+
+            def do_GET(self):
+                if self.path.startswith("/flexible-kanban/"):
+                    self.proxy()
+                else:
+                    super().do_GET()
+
+            do_POST = proxy
+            do_PUT = proxy
+            do_DELETE = proxy
+
+        server = http.server.ThreadingHTTPServer(
+            ("127.0.0.1", 0), functools.partial(Handler, directory=str(dist))
+        )
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                try:
+                    page = browser.new_page(viewport={"width": 1440, "height": 1000})
+                    errors = []
+                    page.on("pageerror", lambda error: errors.append(str(error)))
+                    page.goto(f"http://127.0.0.1:{server.server_port}/#/login")
+                    page.get_by_placeholder("用户名", exact=True).fill("admin")
+                    page.get_by_placeholder("密码", exact=True).fill(service.password)
+                    page.get_by_role("button", name="登录", exact=True).click()
+                    page.get_by_text("通用生产看板", exact=True).click(timeout=30000)
+                    dashboard = page.locator("hqit-demo-dashboard")
+                    expect(dashboard.get_by_role("heading", name="生产运营总览")).to_be_visible(
+                        timeout=30000
+                    )
+                    expect(dashboard.locator("[data-completed]")).to_have_text("946")
+                    dashboard.get_by_role("button", name="模拟下一批").click()
+                    expect(dashboard.locator("[data-completed]")).to_have_text("958")
+                    expect(dashboard.get_by_role("status")).to_have_text("已模拟 1 批")
+                    screenshot = os.environ.get("KANBAN_SCREENSHOT")
+                    if screenshot:
+                        page.screenshot(path=screenshot, full_page=True)
+                    page.reload()
+                    expect(dashboard.locator("[data-completed]")).to_have_text("946", timeout=30000)
+                    page.set_viewport_size({"width": 768, "height": 1000})
+                    expect(dashboard.get_by_role("heading", name="生产运营总览")).to_be_visible()
+                    assert not errors, errors
+                    print(
+                        "PASS: Viewer login, published dashboard, batch action, reload, tablet viewport; no JavaScript errors"
+                    )
+                    manager_dist = ROOT / "maps-flexible-kanban-manager/dist"
+                    if not (manager_dist / "index.html").is_file():
+                        raise FileNotFoundError("Build Manager before running the browser test")
+                    server.RequestHandlerClass = functools.partial(
+                        Handler, directory=str(manager_dist)
+                    )
+                    manager = browser.new_page(viewport={"width": 1440, "height": 1000})
+                    manager.on("pageerror", lambda error: errors.append(str(error)))
+                    manager.goto(f"http://127.0.0.1:{server.server_port}/#/login")
+                    manager.get_by_placeholder("请输入用户名", exact=True).fill("admin")
+                    manager.get_by_placeholder("请输入密码", exact=True).fill(service.password)
+                    manager.get_by_role("button", name="登录", exact=True).click()
+                    expect(manager.get_by_text("生产运营总览", exact=True)).to_be_visible(
+                        timeout=30000
+                    )
+                    with manager.expect_download() as downloaded:
+                        manager.get_by_role("button", name="下载", exact=True).click()
+                    assert (
+                        Path(downloaded.value.path()).read_bytes()
+                        == (ROOT / "examples/dashboard.js").read_bytes()
+                    )
+                    search = manager.get_by_placeholder("请输入元件名称", exact=True)
+                    search.fill("no-such-widget")
+                    expect(manager.get_by_text("生产运营总览", exact=True)).to_have_count(0)
+                    search.fill("")
+                    expect(manager.get_by_text("生产运营总览", exact=True)).to_be_visible(
+                        timeout=30000
+                    )
+                    assert not errors, errors
+                    print(
+                        "PASS: Manager login, widget list, exact downloaded bytes, filter and reset; no JavaScript errors"
+                    )
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=5)
+
+
+if __name__ == "__main__":
+    main()

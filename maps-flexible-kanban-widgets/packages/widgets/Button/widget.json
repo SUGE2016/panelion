@@ -1,0 +1,25 @@
+{
+  "name": "Button",
+  "tag": "kb-button",
+  "runtime": "vue2",
+  "kind": "core",
+  "version": "v1.0.2",
+  "description": "按钮，可配文字/颜色/字号/对齐，点击 emit click",
+  "entry": "src/Button.vue",
+  "icon": "icon.png",
+  "emits": [
+    { "name": "click", "kind": "action" }
+  ],
+  "listens": [],
+  "properties": [
+    { "key": "text", "label": "按钮文字", "element": "el-input", "value": "按钮", "customized": false },
+    { "key": "background", "label": "按钮底色", "element": "el-input", "value": "#2946b6", "customized": false },
+    { "key": "color", "label": "文字颜色", "element": "el-input", "value": "#ffffff", "customized": false },
+    { "key": "fontSize", "label": "字号", "element": "el-input-number", "value": 16, "customized": false },
+    { "key": "align", "label": "对齐", "element": "el-select", "value": "center", "customized": false, "options": [
+      { "id": "left", "name": "左对齐" },
+      { "id": "center", "name": "居中" },
+      { "id": "right", "name": "右对齐" }
+    ]}
+  ]
+}

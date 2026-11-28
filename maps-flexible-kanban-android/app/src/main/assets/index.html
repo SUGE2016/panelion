@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>WebView 通信示例</title>
+</head>
+<body>
+    <input type="text" id="inputField" placeholder="数据将显示在这里" />
+    <input type="text" id="inputFieldTWO" placeholder="第二个显示数据的地方" />
+    <button onclick="callAndroidMethod()">点击获取数据</button>
+
+    <script>
+        // 调用原生方法
+        function callAndroidMethod() {
+            AndroidBridge.getDataFromAndroid("1234");
+        }
+
+        // 供原生代码调用的 JavaScript 函数
+        function updateInput(data) {
+            document.getElementById("inputField").value = data;
+        }
+        function notify(data) {
+            document.getElementById("inputFieldTWO").value = data;
+        }
+    </script>
+</body>
+</html>

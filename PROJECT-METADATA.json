@@ -1,0 +1,102 @@
+{
+  "modules": [
+    {
+      "module": "maps-flexible-kanban-viewer",
+      "version": "2.0.1",
+      "license": "ECNU custom source license",
+      "license_file": "LICENSE.zh-CN.md",
+      "entrypoints": [
+        "npm ci",
+        "npm run build"
+      ]
+    },
+    {
+      "module": "maps-flexible-kanban-service",
+      "version": "1.0.240403",
+      "license": "ECNU custom source license",
+      "license_file": "LICENSE.zh-CN.md",
+      "entrypoints": [
+        "sh mvnw test package"
+      ]
+    },
+    {
+      "module": "maps-flexible-kanban-widgets",
+      "version": "1.0.0",
+      "license": "ECNU custom source license",
+      "license_file": "LICENSE.zh-CN.md",
+      "entrypoints": [
+        "npm ci --prefix build/pack --legacy-peer-deps",
+        "npm run build:zip"
+      ]
+    },
+    {
+      "module": "hqit-kanban-cli",
+      "version": "0.1.0",
+      "license": "ECNU custom source license",
+      "license_file": "LICENSE.zh-CN.md",
+      "entrypoints": [
+        "python3 kanban --help"
+      ]
+    },
+    {
+      "module": "maps-flexible-kanban-manager",
+      "version": "1.0.0",
+      "license": "ECNU custom source license",
+      "license_file": "LICENSE.zh-CN.md",
+      "entrypoints": [
+        "npm ci --ignore-scripts",
+        "npm run build"
+      ]
+    },
+    {
+      "module": "maps-flexible-kanban-android",
+      "version": "1.0",
+      "license": "ECNU custom source license",
+      "license_file": "LICENSE.zh-CN.md",
+      "entrypoints": [
+        "sh gradlew testDebugUnitTest assembleDebug"
+      ]
+    },
+    {
+      "module": "s3box",
+      "version": "0.1.0",
+      "license": "Apache-2.0",
+      "license_file": "LICENSE",
+      "entrypoints": [
+        "cargo build --release --locked"
+      ]
+    },
+    {
+      "module": "maps-flexible-kanban-desktop",
+      "version": "0.1.0",
+      "license": "ECNU custom source license",
+      "license_file": "LICENSE.zh-CN.md",
+      "entrypoints": [
+        "npm ci --ignore-scripts",
+        "npm run build",
+        "npm run tauri build"
+      ]
+    },
+    {
+      "module": "hqit-IdP-OIDC",
+      "version": "0.1.0",
+      "license": "ECNU custom source license",
+      "license_file": "LICENSE.zh-CN.md",
+      "entrypoints": [
+        "python3 -m pip install -r requirements.lock.txt",
+        "sh run.sh"
+      ]
+    }
+  ],
+  "node_toolchain": {
+    "node": "24.22.3",
+    "npm": "11.19.1"
+  },
+  "python_validated": "3.12",
+  "java_build": "17",
+  "rust_validated": "1.98.1",
+  "public_repository": "https://github.com/HQIT/panelion",
+  "version_policy": "Independent module versions; existing artifact coordinates and application identifiers retained.",
+  "product_name": "Panelion",
+  "product_name_zh": "狮屏"
+}

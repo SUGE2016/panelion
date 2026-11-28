@@ -1,0 +1,8 @@
+maps-flexible-kanban-android/app/src/main/java/com/cloume/maps/view/UrlPolicy.java
+maps-flexible-kanban-android/app/src/test/java/com/cloume/maps/security/NetworkSecurityTest.java
+maps-flexible-kanban-android/app/src/test/java/com/cloume/maps/view/UrlPolicyTest.java
+maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/security/SecurityConfig.java
+maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/utils/BoundedArchive.java
+maps-flexible-kanban-service/src/test/java/com/cloume/maps/flexibleKanban/security/BoundedArchiveTest.java
+maps-flexible-kanban-service/src/test/java/com/cloume/maps/flexibleKanban/security/JsonSafetyTest.java
+maps-flexible-kanban-service/src/test/java/com/cloume/maps/flexibleKanban/security/JwtCompatibilityTest.java

@@ -1,0 +1,59 @@
+{
+  "name": "kanban-widget-pack",
+  "private": true,
+  "description": "柔性看板通用元件的 Webpack 5 构建与测试工具链",
+  "dependencies": {
+    "@babel/core": "^7.25.2",
+    "@babel/preset-env": "^7.25.4",
+    "@babel/preset-react": "^7.25.9",
+    "@vue/compiler-sfc": "3.5.46",
+    "autoprefixer": "^10.4.20",
+    "axios": "1.21.1",
+    "babel-loader": "^8.4.1",
+    "css-loader": "^5.2.7",
+    "echarts": "^5.2.2",
+    "element-ui": "2.15.1",
+    "jsdom": "^16.7.0",
+    "postcss": "8.5.34",
+    "postcss-loader": "^4.3.0",
+    "postcss-pxtorem": "^5.1.1",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "rimraf": "^3.0.2",
+    "sass": "^1.79.4",
+    "sass-loader": "^10.5.2",
+    "terser-webpack-plugin": "5.6.1",
+    "url-loader": "^4.1.1",
+    "vue": "2.6.14",
+    "vue-loader": "^15.11.1",
+    "vue-loader-v17": "npm:vue-loader@17.4.2",
+    "vue-style-loader": "^4.1.3",
+    "vue-template-compiler": "2.6.14",
+    "vue3": "npm:vue@3.5.46",
+    "vuex": "3.4.0",
+    "webpack": "^5.94.0"
+  },
+  "devDependencies": {
+    "@babel/register": "^7.29.7",
+    "chai": "^4.5.0",
+    "mocha": "^10.8.2"
+  },
+  "overrides": {
+    "serialize-javascript": "7.1.4",
+    "postcss": "$postcss"
+  },
+  "license": "SEE LICENSE IN LICENSE.zh-CN.md",
+  "packageManager": "npm@11.19.1",
+  "engines": {
+    "node": ">=24"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/HQIT/panelion.git",
+    "directory": "maps-flexible-kanban-widgets/build/pack"
+  },
+  "homepage": "https://github.com/HQIT/panelion",
+  "bugs": {
+    "url": "https://github.com/HQIT/panelion/issues"
+  }
+}
