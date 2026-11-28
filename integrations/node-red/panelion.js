@@ -1,0 +1,180 @@
+"use strict";
+const crypto = require("node:crypto");
+
+module.exports = function (RED) {
+  const entries = new Map();
+  const executions = new Map();
+  const sweep = setInterval(() => {
+    for (const [id, entry] of executions) if (entry.expires <= Date.now()) executions.delete(id);
+  }, 30000);
+  sweep.unref();
+
+  function Connection(config) {
+    RED.nodes.createNode(this, config);
+    const parsed = new URL(config.baseUrl);
+    if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password || parsed.search || parsed.hash) {
+      throw new Error("Invalid Panelion service URL");
+    }
+    this.baseUrl = parsed.toString().replace(/\/$/, "");
+  }
+  RED.nodes.registerType("panelion-connection", Connection, {
+    credentials: { token: { type: "password" }, ingress: { type: "password" } },
+  });
+
+  async function boundedJson(response) {
+    if (!response.ok) { const error = new Error("Upstream rejected"); error.status = response.status; throw error; }
+    let size = 0; const chunks = [];
+    for await (const chunk of response.body) {
+      size += chunk.length;
+      if (size > 262144) throw new Error("Response too large");
+      chunks.push(chunk);
+    }
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  }
+  function editorConnection(req) {
+    const id = req.body && req.body.connection || req.query.connection;
+    const connection = RED.nodes.getNode(id);
+    if (!(connection instanceof Connection)) { const error = new Error("Connection unavailable"); error.status = 404; throw error; }
+    return connection;
+  }
+  function editorError(res, error) {
+    const status = [400,401,403,404,409,429].includes(error.status) ? error.status : 502;
+    return res.status(status).json({error: status === 502 ? "Panelion unavailable" : "Request denied"});
+  }
+  // Per-request editor identity: never use the execution account to enumerate resources.
+  RED.httpAdmin.post("/panelion/editor/login", RED.auth.needsPermission("flows.write"), async (req,res) => {
+    res.set("Cache-Control","no-store");
+    try {
+      const connection=editorConnection(req), body=req.body || {};
+      if (typeof body.username!=="string" || !body.username || body.username.length>128 || typeof body.password!=="string" || !body.password || body.password.length>1024)
+        return res.status(400).json({error:"Invalid login"});
+      const response=await fetch(connection.baseUrl+"/auth/login", {method:"POST",redirect:"error",signal:AbortSignal.timeout(10000),
+        headers:{"Content-Type":"application/json"},body:JSON.stringify({username:body.username,password:body.password})});
+      const value=await boundedJson(response);
+      if(value.code!==0 || !value.result || !value.result.access_token) return res.status(401).json({error:"Login failed"});
+      return res.json({token:value.result.access_token,username:body.username});
+    } catch(error) { return editorError(res,error); }
+  });
+  RED.httpAdmin.get("/panelion/editor/targets", RED.auth.needsPermission("flows.write"), async (req,res) => {
+    res.set("Cache-Control","no-store");
+    try {
+      const connection=editorConnection(req), token=req.get("X-Panelion-Editor-Token");
+      if(!token || token.length>8192 || /[\r\n]/.test(token)) return res.status(401).json({error:"Editor login required"});
+      const query=new URLSearchParams();
+      for(const key of ["appId","pageId","revision","cursor","limit"]) {
+        const value=req.query[key];
+        if(value!==undefined) {
+          if(typeof value!=="string" || value.length>256) return res.status(400).json({error:"Invalid query"});
+          query.set(key,value);
+        }
+      }
+      const response=await fetch(connection.baseUrl+"/api/v2/workflow/targets?"+query, {redirect:"error",signal:AbortSignal.timeout(10000),headers:{Authorization:"Bearer "+token}});
+      return res.json(await boundedJson(response));
+    } catch(error) { return editorError(res,error); }
+  });
+
+  function Event(config) {
+    RED.nodes.createNode(this, config);
+    const connection = RED.nodes.getNode(config.connection);
+    if (!connection || entries.has(this.z)) {
+      this.status({ fill: "red", shape: "ring", text: "Missing connection or duplicate entry" });
+      return;
+    }
+    if (config.sourceRestricted && [config.sourceApp,config.sourcePage,config.sourceBinding,config.sourceRevision].some(value=>!value)) {
+      this.status({fill:"red",shape:"ring",text:"Select a published binding"}); return;
+    }
+    entries.set(this.z, { node: this, connection, restricted:!!config.sourceRestricted, source: {appId:config.sourceApp, pageId:config.sourcePage, bindingId:config.sourceBinding, revision:config.sourceRevision} });
+    this.on("close", () => {
+      entries.delete(this.z);
+      for (const [id, entry] of executions) if (entry.flowId === this.z) executions.delete(id);
+    });
+  }
+  RED.nodes.registerType("panelion-event", Event);
+
+  RED.httpNode.post("/panelion/execute", async (req, res) => {
+    let body = req.body;
+    // Custom httpNode routes do not inherit the HTTP In node's JSON parser.
+    if (body === undefined) {
+      if (!(req.get("Content-Type") || "").toLowerCase().startsWith("application/json")) {
+        return res.status(415).json({ error: "JSON required" });
+      }
+      try {
+        const chunks = [];
+        let size = 0;
+        for await (const chunk of req) {
+          size += chunk.length;
+          if (size > 131072) return res.status(413).json({ error: "Request too large" });
+          chunks.push(chunk);
+        }
+        body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      } catch (_) {
+        return res.status(400).json({ error: "Invalid JSON" });
+      }
+    }
+    const entry = body && entries.get(body.handler);
+    if (!entry) return res.status(404).json({ error: "Flow unavailable" });
+    const secret = entry.connection.credentials.ingress;
+    const expected = Buffer.from("Bearer " + (secret || ""));
+    const provided = Buffer.from(req.get("Authorization") || "");
+    if (!secret || expected.length !== provided.length || !crypto.timingSafeEqual(expected, provided)) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+    if (body.contractVersion !== "2" || typeof body.executionId !== "string" || body.executionId.length > 256 ||
+        typeof body.callbackKey !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(body.callbackKey) ||
+        !Array.isArray(body.outputs) || body.outputs.length < 1 || body.outputs.length > 64 ||
+        !body.outputs.every(output => typeof output === "string" && output.length <= 256) ||
+        !body.data || typeof body.data !== "object" || Array.isArray(body.data) ||
+        Buffer.byteLength(JSON.stringify(body.data)) > 65536) {
+      return res.status(400).json({ error: "Invalid execution" });
+    }
+    if (entry.restricted && (!body.source || Object.entries(entry.source).some(([key,value]) => !value || body.source[key] !== value))) {
+      return res.status(409).json({error:"Published binding changed"});
+    }
+    const existing = executions.get(body.executionId);
+    if (existing) return res.status(existing.flowId === body.handler ? 202 : 409).json({ accepted: true });
+    if (executions.size >= 10000) return res.status(429).json({ error: "Execution capacity reached" });
+    const expires = Date.parse(body.deadline);
+    if (!Number.isFinite(expires) || expires <= Date.now() || expires > Date.now() + 3600000) {
+      return res.status(400).json({ error: "Invalid deadline" });
+    }
+    executions.set(body.executionId, { key: body.callbackKey, connection: entry.connection, flowId: body.handler,
+      outputs: body.outputs, expires, sequence: 0, completed: false });
+    // Secrets remain in the runtime registry, never on msg or in exported flow JSON.
+    entry.node.send({ payload: body.data, _panelion: { executionId: body.executionId, requestId: body.requestId } });
+    return res.status(202).json({ accepted: true });
+  });
+
+  function Reply(config) {
+    RED.nodes.createNode(this, config);
+    const node = this;
+    node.on("input", async (msg, send, done) => {
+      try {
+        const id = msg._panelion && msg._panelion.executionId;
+        const execution = executions.get(id);
+        if (!execution || execution.flowId !== node.z || execution.expires <= Date.now() || execution.completed) {
+          throw new Error("Execution unavailable");
+        }
+        if (!execution.outputs.includes(config.output)) throw new Error("Output not authorized");
+        if (!msg.payload || typeof msg.payload !== "object" || Array.isArray(msg.payload)) throw new Error("Reply must be a JSON object");
+        const json = JSON.stringify(msg.payload);
+        if (Buffer.byteLength(json) > 65536) throw new Error("Reply too large");
+        const result = { id: crypto.randomUUID(), sequence: ++execution.sequence,
+          kind: "COMPLETED", output: config.output, json };
+        const url = execution.connection.baseUrl + "/api/v2/workflow/executions/" + encodeURIComponent(id) + "/results";
+        const response = await fetch(url, { method: "POST", redirect: "error", signal: AbortSignal.timeout(10000),
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + execution.connection.credentials.token,
+            "X-Panelion-Execution-Key": execution.key }, body: JSON.stringify(result) });
+        if (!response.ok) throw new Error("Panelion reply rejected: " + response.status);
+        await response.body.cancel();
+        execution.completed = true;
+        execution.key = null;
+        node.status({ fill: "green", shape: "dot", text: "Replied" });
+        if (done) done();
+      } catch (error) {
+        node.status({ fill: "red", shape: "ring", text: "Reply failed" });
+        if (done) done(error); else node.error(error.message);
+      }
+    });
+  }
+  RED.nodes.registerType("panelion-reply", Reply);
+};

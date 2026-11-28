@@ -20,6 +20,9 @@ import jakarta.persistence.Transient;
 @Data
 public class AppClient {
 
+    private Integer releaseVersion;
+
+
     /**
      * 唯一标识id
      */

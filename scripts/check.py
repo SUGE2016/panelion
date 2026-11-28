@@ -106,6 +106,10 @@ def main():
     run([sys.executable, "scripts/test_dev_servers.py"])
     run([sys.executable, "scripts/test_auth.py"])
     run([sys.executable, "scripts/test_authoring_flow.py"])
+    run([sys.executable, "scripts/test_app_access.py"])
+    run([sys.executable, "scripts/test_scoped_workflow.py"])
+    run(["node", "--test", "integrations/node-red/test/routing.test.cjs"])
+    run([sys.executable, "scripts/test_node_red_plugin.py"])
     run([sys.executable, "scripts/test_vendor_runtime.py"])
     run([sys.executable, "scripts/test_demo_browser.py"])
     desktop = ROOT / "maps-flexible-kanban-desktop"

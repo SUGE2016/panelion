@@ -1,3 +1,4 @@
+import { accessMode } from "./scopedWorkflow";
 /**
  * Session realtime: SSE down only. 浏览器不往总线写；结果一律来自 handler 侧 /workflow/callback。
  * Native EventSource cannot send Authorization — use fetch.
@@ -70,7 +71,11 @@ export function createKanbanRealtime(handlers) {
 
     function connect() {
         closed = false;
-        loop();
+        accessMode().then(function (config) {
+            if (!closed && config.mode === "shared") loop();
+        }).catch(function () {
+            if (!closed && onClose) onClose();
+        });
     }
 
     function loop() {

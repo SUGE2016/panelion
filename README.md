@@ -137,10 +137,12 @@ python3 -m venv .venv
 . .venv/bin/activate
 pip install -r requirements-dev.txt
 python -m playwright install --with-deps chromium
+npm install --prefix /tmp/panelion-node-red --no-audit --no-fund node-red@5.0.10
+export NODE_RED_SCRIPT=/tmp/panelion-node-red/node_modules/node-red/red.js
 python scripts/check.py
 ```
 
-Linux Desktop 另有原生编译与 GTK/WebKit 回归任务。其他平台与实体外设的验证范围、chrono 可选依赖通知及后续事项见 [GitHub Issues](https://github.com/SUGE2016/panelion/issues)。当前登录用户共享业务资源，部署时应按组织隔离实例。
+Linux Desktop 另有原生编译与 GTK/WebKit 回归任务。其他平台与实体外设的验证范围、chrono 可选依赖通知及后续事项见 [GitHub Issues](https://github.com/SUGE2016/panelion/issues)。默认保留共享模式；可启用 [App 级授权](docs/APP-ACCESS.md)，分别授予查看、执行、编辑、发布和管理权限，页面继承所属 App。Page 独立授权后置。
 
 | 想了解什么 | 从这里开始 |
 |---|---|

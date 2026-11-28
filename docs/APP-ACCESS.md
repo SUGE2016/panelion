@@ -1,0 +1,85 @@
+# App 级授权与定向流程结果
+
+默认 `KANBAN_ACCESS_MODE=shared`，登录用户共享应用资源。需要权限控制时设置 `KANBAN_ACCESS_MODE=controlled`，重启服务后由系统管理员分配 App 权限。
+
+Page、槽位、元件实例和事件绑定继承所属 App，不设置独立的 Page 权限。
+
+| 操作 | 能力 |
+| --- | --- |
+| read | 应用列表、页面与运行结果 |
+| execute | 执行已发布事件绑定；正常交互同时需要 read |
+| edit | 修改应用、页面、槽位、元件实例和事件绑定 |
+| publish | 发布版本及切换启用状态；修改应用设置同时需要 edit |
+| manage | 管理该 App 的授权、删除该 App |
+
+操作互不隐含。常见组合：操作员 `read,execute`；编辑者 `read,execute,edit`；应用负责人增加 `publish,manage`。
+
+首期以本地用户名标识授权主体。企业用户组映射、Page 限制和多租户均未启用。系统管理员保留全局管理能力；新建/导入应用、共享元件库维护由管理员执行。未登记归属的文件接口与旧全局工作流历史/SSE 对普通受控用户关闭；目录中登记的共享元件脚本可以加载。应用私有附件的归属管理需后续补充，不应把受保护数据放到公共对象存储链接。
+
+## 配置授权
+
+`GET /api/access/mode` 返回当前模式。
+
+`PUT /api/access/apps/{appId}/grants/{username}` 完整替换该用户的权限，JSON 请求体示例：
+
+```json
+["read", "execute"]
+```
+
+传 `[]` 撤销；`GET /api/access/apps/{appId}/grants` 查询授权。请求使用现有 Bearer 登录令牌。共享模式下只有系统管理员可维护授权，防止切换模式后意外启用未经批准的权限。
+
+## 已发布事件绑定
+
+通过现有 `/app/event` 编辑绑定，然后发布并启用 App。示例：
+
+```json
+{
+  "eventName": "calculate",
+  "handler": "node-red-flow-tab-id",
+  "enabled": true,
+  "target": {"appId": "app-id", "pageId": "page-id", "widgetId": "widget-instance-id"},
+  "data": {
+    "inputs": {"quantity": "widget-instance-id"},
+    "outputs": {"calculated": "widget-instance-id"}
+  }
+}
+```
+
+`widgetId`、输入来源和输出目标均使用放置元件接口返回的实例 `id`，与 Viewer 宿主注册标识一致。`outputs` 为输出事件名到接收实例的映射，接收元件需声明监听该事件。首期仅支持回复发起请求的页面实例，输出为 JSON 对象。
+
+Viewer 读取发布快照：`GET /app/event?appId=...&pageId=...&published=true`。修改草稿不会改变该快照；重新发布后，旧版本订阅停止接收，新请求需要重新建立订阅。已有应用升级后需重新发布，补齐流程配置快照。
+
+## v2 请求与结果
+
+1. `POST /api/v2/workflow/subscriptions`，请求体包含 `appId,pageId`；返回服务端签发的订阅 ID。订阅绑定当前登录会话、App/Page 与发布版本，最长一小时，且不超过登录令牌有效期。
+2. `POST /api/v2/workflow/requests`，请求体包含 `subscriptionId,bindingId,clientRequestId,data`。返回 HTTP 202、请求/执行 ID 与启动状态。相同订阅中重复同一请求键与输入不会再次启动；同键不同输入返回 409。
+3. `GET /api/v2/workflow/executions/{id}/stream?subscriptionId=...&after=0` 接收 SSE；`GET .../{id}/results?subscriptionId=...&after=0` 读取历史。`after` 为本次执行的结果序号。两个接口执行相同授权检查。
+4. 执行端通过 `POST .../{id}/results` 回调，同时提供专用执行账号 Bearer 令牌与 `X-Panelion-Execution-Key`。请求体只接受结果，不允许指定目标 App/Page。
+5. `DELETE /api/v2/workflow/subscriptions/{id}` 关闭订阅。撤权、登出、页面失效后不再允许读取或回复。
+
+回调示例：
+
+```json
+{"id":"result-id","sequence":1,"kind":"COMPLETED","output":"calculated","json":"{\"value\":14}"}
+```
+
+回调能力只发给执行端，数据库保存摘要；不会包含在浏览器受理响应中。结果落库后通过 SSE 读取，重复结果去重、终态不被覆盖。服务端每秒检查在线订阅及新结果，连接最长一分钟，客户端可携带序号续传。
+
+执行启动状态 `unknown` 表示网络故障等原因使启动结果无法确认，禁止盲目重复执行。当前没有自动启动重试队列；执行端仍可凭已收到的执行上下文回调。原 v1 接口在共享模式下保留，受控模式的业务流程使用 v2。
+
+## 验证
+
+后端：`sh mvnw test package`；集成测试：`python scripts/test_app_access.py`、`python scripts/test_scoped_workflow.py`。
+
+Node-RED 与真实 Viewer 的验证见 [插件说明](../integrations/node-red/README.md)。
+
+应用包导出包含引用文件；受控模式暂由管理员执行，待文件归属授权接入后再开放给应用编辑者。
+
+
+## 编排资源发现
+
+`GET /api/v2/workflow/targets` 使用当前用户登录令牌。无 App 参数时分页返回同时允许 read/edit 的已发布应用；带 `appId` 返回其页面，带 `appId,pageId` 返回已发布的元件事件绑定及输入字段、输出目标。每层可带 `revision` 校验发布版本。
+
+分页参数 `cursor` 为从 0 开始的页号，`limit` 默认 50、最大 100；响应为 `kind,items,nextCursor`，空 nextCursor 表示结束。App 权限过滤先于分页。无权或不存在的直接资源引用统一返回 404，版本变化返回 409；配置的执行账号禁止调用此资源发现接口。
+
+接口返回显示名称与稳定实例 ID，不包含运行结果、执行能力或连接凭据。撤销 edit 后立即失去发现权限，已有业务执行是否允许仍按 execute/read 独立判断。

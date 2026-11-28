@@ -41,6 +41,9 @@ public class AppController {
     private IAppService appService;
 
     @Autowired
+    private com.cloume.maps.flexibleKanban.dao.PageRouteClientRepository publishedRoutes;
+
+    @Autowired
     private AppPackService appPackService;
 
     @Autowired
@@ -159,12 +162,29 @@ public class AppController {
 
     @GetMapping("/event")
     @ApiOperation(value = "回显路由事件")
-    public RestResponse<?> queryPageRoute(@ApiParam(value = "appId") @RequestParam String appId,
+    public RestResponse<?> queryPageRoute(@RequestParam(defaultValue = "false") boolean published, @ApiParam(value = "appId") @RequestParam String appId,
                                           @ApiParam(value = "pageId") @RequestParam String pageId,
                                           @ApiParam(value = "widgetId") @RequestParam(required = false) String widgetId,
                                           @ApiParam(value = "eventName") @RequestParam(required = false) String eventName,
                                           @RequestParam(defaultValue = "10") int size,
                                           @RequestParam(defaultValue = "0") int page) {
+        if (published) {
+            java.util.List<com.alibaba.fastjson.JSONObject> rows = new java.util.ArrayList<>();
+            for (com.cloume.maps.flexibleKanban.model.client.PageRouteClient route : publishedRoutes.findAllByAppIdAndFromPageId(appId, pageId)) {
+                if (Boolean.TRUE.equals(route.getIsRemoved())) continue;
+                if (widgetId != null && !widgetId.isEmpty() && !widgetId.equals(route.getWidgetId())) continue;
+                if (eventName != null && !eventName.isEmpty() && !eventName.equals(route.getEventName())) continue;
+                com.alibaba.fastjson.JSONObject value = new com.alibaba.fastjson.JSONObject();
+                value.put("id", route.getId()); value.put("eventName", route.getEventName());
+                value.put("handler", route.getHandler()); value.put("enabled", route.getEnabled());
+                value.put("target", java.util.Map.of("appId",appId,"pageId",pageId,"widgetId",route.getWidgetId()));
+                com.alibaba.fastjson.JSONObject config = JSON.parseObject(route.getDataString());
+                value.put("data",config==null?new com.alibaba.fastjson.JSONObject():config);
+                value.put("scoped",config!=null && config.getJSONObject("outputs")!=null && !config.getJSONObject("outputs").isEmpty());
+                rows.add(value);
+            }
+            return RestResponse.good(rows);
+        }
         log.info("回显路由pageId参数：" + pageId);
         log.info("回显路由appId参数：" + appId);
         log.info("回显路由widgetId参数：" + widgetId);

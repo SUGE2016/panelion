@@ -1,0 +1,150 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { EventEmitter } = require('node:events');
+const register = require('../panelion.js');
+
+function fixture(eventOverrides = {}) {
+  const types = new Map(), nodes = new Map(), sent = [];
+  let endpoint;
+  const admin = new Map();
+  const RED = {
+    auth: {needsPermission(name) { assert.equal(name,"flows.write"); return (_req,_res,next)=>next(); }},
+    httpAdmin: {post(path,guard,handler) {admin.set("POST "+path,handler);}, get(path,guard,handler) {admin.set("GET "+path,handler);}},
+    nodes: {
+      registerType(name, fn, options) { types.set(name, { fn, options }); },
+      getNode(id) { return nodes.get(id); },
+      createNode(node, config) {
+        Object.assign(node, { id: config.id, z: config.z, credentials: config.credentials || {} });
+        const emitter = new EventEmitter();
+        node.on = emitter.on.bind(emitter); node.emit = emitter.emit.bind(emitter);
+        node.status = () => {}; node.error = () => {};
+        node.send = msg => sent.push(msg);
+      },
+    },
+    httpNode: { post(path, handler) { assert.equal(path, '/panelion/execute'); endpoint = handler; } },
+  };
+  register(RED);
+  function create(type, config) {
+    const node = new (types.get(type).fn)(config);
+    nodes.set(config.id, node); return node;
+  }
+  create('panelion-connection', { id: 'conn', baseUrl: 'http://localhost:8010/flexible-kanban', credentials: { ingress: 'ingress-secret', token: 'service-token' } });
+  create('panelion-event', { id: 'event', z: 'flow-a', connection: 'conn', ...eventOverrides });
+  function start(overrides = {}, authorization = 'Bearer ingress-secret') {
+    let status, response;
+    const body = { contractVersion: '2', executionId: 'exec-a', requestId: 'request-a', handler: 'flow-a', data: { quantity: 7 }, callbackKey: 'a'.repeat(43), outputs: ['calculated'], deadline: new Date(Date.now() + 60000).toISOString(), ...overrides };
+    endpoint({ body, get: () => authorization }, { status(value) { status = value; return this; }, json(value) { response = value; return this; } });
+    return { status, response };
+  }
+  return { create, start, sent, types, endpoint, admin };
+}
+
+test('authenticates ingress, restricts flows and keeps callback secrets off msg', () => {
+  const f = fixture();
+  assert.equal(f.start({}, 'Bearer wrong').status, 401);
+  assert.equal(f.start({ handler: 'unknown' }).status, 404);
+  assert.equal(f.start({ deadline: 'invalid' }).status, 400);
+  assert.equal(f.start().status, 202);
+  assert.equal(f.start().status, 202);
+  assert.equal(f.sent.length, 1);
+  assert.deepEqual(f.sent[0].payload, { quantity: 7 });
+  assert.equal(JSON.stringify(f.sent).includes('a'.repeat(43)), false);
+  assert.equal(f.types.get('panelion-connection').options.credentials.token.type, 'password');
+});
+
+test('reply uses the bound execution and service identity; rejects wrong flow and output', async () => {
+  const f = fixture(); f.start();
+  const wrong = f.create('panelion-reply', { id: 'wrong', z: 'other-flow', output: 'calculated' });
+  const undeclared = f.create('panelion-reply', { id: 'out', z: 'flow-a', output: 'secret' });
+  const reply = f.create('panelion-reply', { id: 'reply', z: 'flow-a', output: 'calculated' });
+  function run(node) { return new Promise(resolve => node.emit('input', { payload: { value: 14 }, _panelion: { executionId: 'exec-a' } }, null, resolve)); }
+  assert.match((await run(wrong)).message, /unavailable/);
+  assert.match((await run(undeclared)).message, /authorized/);
+  const previous = global.fetch;
+  let captured;
+  global.fetch = async (url, options) => { captured = { url, options }; return new Response('{}', { status: 200 }); };
+  try {
+    assert.equal(await run(reply), undefined);
+    assert.match(captured.url, /executions\/exec-a\/results$/);
+    assert.equal(captured.options.headers.Authorization, 'Bearer service-token');
+    assert.equal(captured.options.headers['X-Panelion-Execution-Key'], 'a'.repeat(43));
+    const body = JSON.parse(captured.options.body);
+    assert.equal(body.output, 'calculated');
+    assert.equal(body.kind, 'COMPLETED');
+    assert.equal(body.appId, undefined);
+    assert.match((await run(reply)).message, /unavailable/);
+  } finally { global.fetch = previous; }
+});
+
+
+test('parses raw HTTP JSON with size and content-type limits', async () => {
+  const { Readable } = require('node:stream');
+  const f = fixture();
+  async function request(text, type = 'application/json') {
+    const req = Readable.from([Buffer.from(text)]);
+    req.get = name => name === 'Content-Type' ? type : 'Bearer ingress-secret';
+    let code;
+    await f.endpoint(req, {status(value) { code = value; return this; }, json() { return this; }});
+    return code;
+  }
+  assert.equal(await request('{}', 'text/plain'), 415);
+  assert.equal(await request('{broken'), 400);
+  assert.equal(await request('x'.repeat(131073)), 413);
+  assert.equal(await request(JSON.stringify({contractVersion: '2', executionId: 'raw', requestId: 'raw', handler: 'flow-a', data: {quantity: 7}, callbackKey: 'a'.repeat(43), outputs: ['calculated'], deadline: new Date(Date.now()+60000).toISOString()})), 202);
+  assert.deepEqual(f.sent[0].payload, {quantity: 7});
+});
+
+
+test('selected published binding rejects another App, Page, binding or version', () => {
+  const f=fixture({sourceRestricted:true,sourceApp:'app-a',sourcePage:'page-a',sourceBinding:'binding-a',sourceRevision:'1'});
+  const source={appId:'app-a',pageId:'page-a',bindingId:'binding-a',revision:'1'};
+  assert.equal(f.start().status,409);
+  for(const key of Object.keys(source)) assert.equal(f.start({source:{...source,[key]:'other'}}).status,409);
+  assert.equal(f.sent.length,0);
+  assert.equal(f.start({source}).status,202);
+  assert.equal(f.sent.length,1);
+});
+
+test('editor discovery requires a personal token and never falls back to connection credentials', async () => {
+  const f=fixture(), old=global.fetch;let captured, calls=0;
+  const get=f.admin.get('GET /panelion/editor/targets');
+  async function call(token,query={connection:'conn'}) {
+    let code=200,value;const headers={};
+    await get({query,get:()=>token},{set(k,v){headers[k]=v;return this;},status(c){code=c;return this;},json(v){value=v;return this;}});
+    assert.equal(headers['Cache-Control'],'no-store');return {code,value};
+  }
+  global.fetch=async (url,options)=>{calls++;captured={url,options};return new Response(JSON.stringify({items:[{id:'app-a'}],nextCursor:''}));};
+  try {
+    assert.equal((await call(null)).code,401);assert.equal(calls,0);
+    assert.equal((await call('editor-token',{connection:'unknown'})).code,404);assert.equal(calls,0);
+    assert.equal((await call('editor-token',{connection:'conn',appId:['a','b']})).code,400);
+    assert.equal((await call('editor-token',{connection:'conn',appId:'app-a',revision:'1',ignored:'secret'})).code,200);
+    assert.equal(captured.options.headers.Authorization,'Bearer editor-token');
+    assert.equal(captured.options.redirect,'error');assert.equal(captured.url.includes('ignored'),false);
+    global.fetch=async()=>new Response('{}',{status:403});assert.equal((await call('revoked')).code,403);
+  } finally {global.fetch=old;}
+});
+
+test('editor login returns only the personal access token and keeps it out of node config', async () => {
+  const f=fixture(), old=global.fetch;let captured,value;
+  global.fetch=async (url,options)=>{captured={url,options};return new Response(JSON.stringify({code:0,result:{access_token:'personal',refresh_token:'never-return'}}));};
+  try {
+    await f.admin.get('POST /panelion/editor/login')({body:{connection:'conn',username:'editor',password:'local-test'},query:{}},
+      {set(){return this;},status(){return this;},json(v){value=v;return this;}});
+    assert.deepEqual(value,{token:'personal',username:'editor'});
+    assert.equal(captured.options.redirect,'error');assert.equal(captured.options.headers.Authorization,undefined);
+    assert.equal(JSON.parse(captured.options.body).username,'editor');assert.equal(f.sent.length,0);
+  } finally {global.fetch=old;}
+});
+
+test('editor scripts parse and credentials are absent from exported property defaults', () => {
+  const fs=require('node:fs'), vm=require('node:vm');
+  const html=fs.readFileSync(require('node:path').join(__dirname,'../panelion.html'),'utf8');
+  const definitions=new Map();
+  for(const match of html.matchAll(/<script type="text\/javascript">([\s\S]*?)<\/script>/g)) {
+    new vm.Script(match[1]).runInNewContext({RED:{nodes:{registerType:(name,definition)=>definitions.set(name,definition)}},Map});
+  }
+  for(const definition of definitions.values()) {
+    for(const key of Object.keys(definition.defaults||{})) assert.equal(/password|token|ingress/i.test(key),false);
+  }
+});

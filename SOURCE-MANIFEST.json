@@ -45,6 +45,11 @@
       "module": "hqit-IdP-OIDC",
       "path": "hqit-IdP-OIDC",
       "license": "ECNU custom source license"
+    },
+    {
+      "module": "integrations/node-red",
+      "path": "integrations/node-red",
+      "license": "ECNU custom source license"
     }
   ],
   "third_party_notices": "THIRD-PARTY-NOTICES.md",
