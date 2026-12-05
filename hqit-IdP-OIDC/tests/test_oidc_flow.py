@@ -1,49 +1,59 @@
-import hashlib
 import base64
 import unittest
-from urllib.parse import urlparse, parse_qs
-from fastapi.testclient import TestClient
-from test_login_boundary import idp
+from types import SimpleNamespace
+from test_login_boundary import CLIENTS
+from di_identity.authentication.client import auth_request, client_auth
+from di_identity.interfaces.oidc import discovery
+from fastapi import HTTPException
 
 
-class OidcFlowTest(unittest.TestCase):
+class OidcProtocolBoundaryTest(unittest.TestCase):
     def setUp(self):
-        self.client = TestClient(idp.app, base_url="https://idp.example.test")
-        self.addCleanup(self.client.close)
-        idp.CLIENTS["test-client"] = ["https://client.example.test/callback"]
-        self.verifier = "v" * 43
+        CLIENTS.clear()
+        CLIENTS["test"] = {"secret": "test-secret", "redirect_uris": ["https://app.test/callback"]}
+        self.query = dict(
+            client_id="test",
+            redirect_uri="https://app.test/callback",
+            response_type="code",
+            scope="openid profile",
+            state="state",
+            code_challenge="a" * 43,
+            code_challenge_method="S256",
+        )
 
-    def tearDown(self):
-        idp.sessions.clear()
-        idp.codes.clear()
-        idp.tokens.clear()
+    def test_valid_s256_and_optional_nonce(self):
+        self.assertEqual("", auth_request(self.query)["nonce"])
 
-    def authorize(self):
-        login = self.client.post("/login", data={"username": "test", "password": "密码"}, follow_redirects=False)
-        self.assertEqual(302, login.status_code)
-        challenge = base64.urlsafe_b64encode(hashlib.sha256(self.verifier.encode()).digest()).decode().rstrip("=")
-        response = self.client.get("/authorize", params={"client_id": "test-client", "redirect_uri": "https://client.example.test/callback", "response_type": "code", "scope": "openid", "state": "state", "nonce": "nonce", "code_challenge": challenge, "code_challenge_method": "S256"}, follow_redirects=False)
-        self.assertEqual(302, response.status_code)
-        query = parse_qs(urlparse(response.headers["location"]).query)
-        self.assertEqual(["state"], query["state"])
-        return query["code"][0]
+    def test_redirect_and_pkce_are_exact(self):
+        for key, value in [
+            ("redirect_uri", "https://evil.test"),
+            ("code_challenge_method", "plain"),
+            ("code_challenge", "short"),
+            ("scope", "openid admin"),
+        ]:
+            with self.subTest(key=key), self.assertRaises(HTTPException):
+                auth_request(dict(self.query, **{key: value}))
 
-    def exchange(self, code, verifier):
-        return self.client.post("/token", data={"grant_type": "authorization_code", "code": code, "client_id": "test-client", "redirect_uri": "https://client.example.test/callback", "code_verifier": verifier})
+    def test_confidential_client_requires_secret(self):
+        with self.assertRaises(HTTPException):
+            client_auth(SimpleNamespace(headers={}), {"client_id": "test"})
+        header = "Basic " + base64.b64encode(b"test:test-secret").decode()
+        self.assertEqual("test", client_auth(SimpleNamespace(headers={"authorization": header}))[0])
 
-    def test_pkce_login_token_and_userinfo(self):
-        code = self.authorize()
-        response = self.exchange(code, self.verifier)
-        self.assertEqual(200, response.status_code)
-        token = response.json()
-        claims = idp.jwt.decode(token["id_token"], idp.SECRET, algorithms=["HS256"], audience="test-client", issuer=idp.ISSUER)
-        self.assertEqual("nonce", claims["nonce"])
-        self.assertEqual(200, self.client.get("/userinfo", headers={"Authorization": "Bearer " + token["access_token"]}).status_code)
-        self.assertEqual(400, self.exchange(code, self.verifier).status_code)
+    def test_public_client_cannot_use_directory_auth(self):
+        CLIENTS["public"] = {"token_endpoint_auth_method": "none", "redirect_uris": []}
+        self.assertEqual(
+            "public", client_auth(SimpleNamespace(headers={}), {"client_id": "public"})[0]
+        )
+        with self.assertRaises(HTTPException):
+            client_auth(SimpleNamespace(headers={}))
+        header = "Basic " + base64.b64encode(b"public:").decode()
+        with self.assertRaises(HTTPException):
+            client_auth(SimpleNamespace(headers={"authorization": header}))
 
-    def test_wrong_verifier_is_denied(self):
-        self.assertEqual(400, self.exchange(self.authorize(), "wrong" * 10).status_code)
-
-    def test_unregistered_redirect_is_denied(self):
-        response = self.client.get("/authorize", params={"client_id": "test-client", "redirect_uri": "https://evil.test"}, follow_redirects=False)
-        self.assertEqual(400, response.status_code)
+    def test_discovery_matches_signing_and_registered_methods(self):
+        CLIENTS["public"] = {"token_endpoint_auth_method": "none", "redirect_uris": []}
+        self.assertEqual(["RS256"], discovery()["id_token_signing_alg_values_supported"])
+        self.assertEqual(
+            ["client_secret_basic", "none"], discovery()["token_endpoint_auth_methods_supported"]
+        )

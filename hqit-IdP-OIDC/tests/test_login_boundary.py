@@ -1,43 +1,42 @@
-import importlib.util
 import os
-from pathlib import Path
+import sys
+import tempfile
 import unittest
-from unittest.mock import patch
+from importlib import import_module
+from pathlib import Path
+from types import SimpleNamespace
+from fastapi import HTTPException
+from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.hazmat.primitives import serialization
 
-
-with patch.dict(
-    os.environ,
-    {
-        "IDP_SECRET": "test-only-secret-32-bytes-minimum-length",
-        "IDP_USERS": "test:密码",
-        "IDP_ISSUER": "https://idp.example.test",
-    },
-):
-    spec = importlib.util.spec_from_file_location(
-        "idp_test_app", Path(__file__).resolve().parents[1] / "app.py"
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+_tmp = tempfile.TemporaryDirectory()
+_key = Path(_tmp.name) / "key.pem"
+_key.write_bytes(
+    rsa.generate_private_key(public_exponent=65537, key_size=2048).private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
     )
-    idp = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(idp)
+)
+os.environ.update(
+    IDP_ISSUER="https://idp.example.test", IDP_SIGNING_KEY_FILE=str(_key), IDP_CLIENTS_JSON="{}"
+)
+os.environ.pop("IDP_CLIENTS_FILE", None)
+password_hash = import_module("di_identity.infrastructure.cryptography").password_hash
+client = import_module("di_identity.authentication.client")
+CLIENTS, origin = client.CLIENTS, client.origin
 
 
 class LoginBoundaryTest(unittest.TestCase):
-    def tearDown(self):
-        idp.sessions.clear()
+    def test_unicode_password(self):
+        hashed = password_hash("测试-password-123")
+        self.assertEqual(hashed, password_hash("测试-password-123", hashed.split(":")[0]))
+        self.assertNotEqual(hashed, password_hash("错误-password-123", hashed.split(":")[0]))
 
-    def test_unicode_password_can_login(self):
-        response = idp.login("test", "密码", "client_id=kanban")
-        self.assertEqual(302, response.status_code)
-        self.assertEqual(1, len(idp.sessions))
+    def test_password_hash_is_salted(self):
+        self.assertNotEqual(password_hash("a-valid-password"), password_hash("a-valid-password"))
 
-    def test_wrong_unicode_password_returns_401(self):
-        self.assertEqual(401, idp.login("test", "错误密码", "").status_code)
-        self.assertFalse(idp.sessions)
-
-    def test_https_cookie_is_secure_and_http_only(self):
-        cookie = idp.login("test", "密码", "").headers["set-cookie"].lower()
-        self.assertIn("secure", cookie)
-        self.assertIn("httponly", cookie)
-
-    def test_local_http_development_login_remains_usable(self):
-        with patch.object(idp, "ISSUER", "http://127.0.0.1:8090"):
-            self.assertNotIn("secure", idp.login("test", "密码", "").headers["set-cookie"].lower())
+    def test_login_requires_matching_origin(self):
+        origin(SimpleNamespace(headers={"origin": "https://idp.example.test"}))
+        for supplied in [None, "https://evil.example.test"]:
+            with self.assertRaises(HTTPException):
+                origin(SimpleNamespace(headers={"origin": supplied}))

@@ -1,0 +1,129 @@
+// Element Plus 主题配置文件
+// 智能制造工程专业配色方案 - 现代化、智能化、严肃风格
+// 配色方向：工业灰 + 冷钢蓝，体现专业、可靠、科技感
+
+@use 'sass:color';
+
+// ==================== 颜色系统 (智能制造工程专业配色) ====================
+// 主色 - 深海军蓝，体现专业、可靠、科技感
+$color-primary: #1e3a8a;
+// 主色变体
+$color-primary-light: #3b82f6; // 亮蓝，用于 hover、强调
+$color-primary-dark: #1e40af; // 深蓝，用于 active 状态
+
+// 成功/确认色 - 青绿色，现代化、智能感
+$color-success: #10b981;
+// 警告色 - 琥珀色，专业、醒目
+$color-warning: #f59e0b;
+// 危险色 - 现代红色，清晰明确
+$color-danger: #ef4444;
+$color-error: #ef4444;
+// 信息色 - 中性灰，专业、低调
+$color-info: #6b7280;
+
+// 中性色 - 深灰系，严肃、专业
+$color-text-primary: #111827; // 主文字色 - 深灰近黑，高对比度
+$color-text-regular: #374151; // 常规文字 - 中灰
+$color-text-secondary: #6b7280; // 次要文字 - 浅灰
+$color-text-muted: #9ca3af; // 弱化文字 - 更浅灰
+$color-text-placeholder: #d1d5db; // 占位符文字
+
+// 边框色 - 冷灰调，专业、清晰
+$color-border-base: #e5e7eb;
+$color-border-light: #d1d5db;
+$color-border-lighter: #f3f4f6;
+$color-border-extra-light: #f9fafb;
+
+// 填充/背景色 - 浅灰白系，现代化、清爽
+$color-fill-base: #f3f4f6;
+$color-fill-light: #f9fafb;
+$color-fill-lighter: #ffffff;
+$color-fill-extra-light: #fafbfc;
+$color-bg-page: #f9fafb; // 页面背景 - 浅灰白
+$color-bg: #ffffff; // 组件背景 - 纯白
+
+// Header 专用色 - 深蓝背景，专业、权威
+$color-header-bg: #1e3a8a; // Header 背景色 - 深海军蓝
+$color-header-text: #ffffff; // Header 文字色 - 纯白
+$color-header-hover: rgba(255, 255, 255, 0.12); // hover 状态
+$color-header-active: rgba(59, 130, 246, 0.3); // active 状态 - 亮蓝叠加
+
+// 链接状态色 - 专业状态指示
+$color-link-success: #10b981; // 连接成功 - 青绿
+$color-link-fail: #ef4444; // 连接失败 - 红色
+
+// 滚动条色 - 低调、专业
+$color-scrollbar-thumb: #9ca3af;
+$color-scrollbar-track: #f3f4f6;
+$color-scrollbar-border: #e5e7eb;
+
+// ==================== Element Plus 颜色映射 ====================
+$element-colors: (
+  'primary': (
+    'base': $color-primary,
+    'light-3': $color-primary-light,
+    'light-5': color.adjust($color-primary, $lightness: 20%),
+    'light-7': color.adjust($color-primary, $lightness: 30%),
+    'light-8': color.adjust($color-primary, $lightness: 40%),
+    'light-9': color.adjust($color-primary, $lightness: 50%),
+    'dark-2': $color-primary-dark,
+  ),
+  'success': (
+    'base': $color-success,
+  ),
+  'warning': (
+    'base': $color-warning,
+  ),
+  'danger': (
+    'base': $color-danger,
+  ),
+  'error': (
+    'base': $color-error,
+  ),
+  'info': (
+    'base': $color-info,
+  ),
+);
+
+// ==================== 尺寸系统 (使用 rem，基准 100px) ====================
+// 字体大小
+$font-size-extra-large: 0.2rem; // 20px
+$font-size-large: 0.18rem; // 18px
+$font-size-medium: 0.16rem; // 16px
+$font-size-base: 0.14rem; // 14px
+$font-size-small: 0.13rem; // 13px
+$font-size-extra-small: 0.12rem; // 12px
+
+// 间距
+$spacing-xs: 0.04rem; // 4px
+$spacing-sm: 0.08rem; // 8px
+$spacing-md: 0.16rem; // 16px
+$spacing-lg: 0.24rem; // 24px
+$spacing-xl: 0.32rem; // 32px
+
+// 圆角 (原框架大部分使用 0)
+$border-radius-none: 0;
+$border-radius-sm: 0.02rem; // 2px
+$border-radius-base: 0.04rem; // 4px
+$border-radius-md: 0.04rem; // 4px
+$border-radius-lg: 0.08rem; // 8px
+$border-radius-round: 0.12rem; // 12px
+$border-radius-circle: 100%;
+
+// 布局 (原框架尺寸)
+$header-height: 0.82rem; // 82px
+$sidebar-width: 3.28rem; // 328px
+$logo-height: 0.65rem; // 65px
+$menu-item-width: 0.82rem; // 82px
+$menu-item-height: 0.82rem; // 82px
+$input-height: 0.37rem; // 37px
+$button-height: 0.32rem; // 32px
+
+// ==================== 阴影 ====================
+$box-shadow-base:
+  0 0.02rem 0.04rem rgba(0, 0, 0, 0.12),
+  0 0 0.06rem rgba(0, 0, 0, 0.04);
+$box-shadow-dark:
+  0 0.02rem 0.04rem rgba(0, 0, 0, 0.12),
+  0 0 0.06rem rgba(0, 0, 0, 0.12);
+$box-shadow-light: 0 0.02rem 0.12rem 0 rgba(0, 0, 0, 0.1);

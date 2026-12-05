@@ -1,0 +1,32 @@
+:root {
+ --maps-surface:#fff; --maps-page:#f3f5f9; --maps-soft:#edf1f6; --maps-border:#dbe2ec;
+ --maps-text:#26364b; --maps-muted:#607086; --maps-accent:#344d73; --maps-sidebar:#344d73;
+ --maps-login-surface:rgba(255,255,255,.94); --maps-warning-bg:#fff7ed;
+ --maps-success-bg:#ecfdf5; --maps-danger-bg:#fef2f2;
+}
+html.dark {
+ --maps-surface:#1d2633; --maps-page:#141b25; --maps-soft:#263345; --maps-border:#3d4b60;
+ --maps-text:#e3eaf3; --maps-muted:#a8b8cc; --maps-accent:#a3c2ed; --maps-sidebar:#1b2c44;
+ --maps-login-surface:rgba(29,38,51,.97); --maps-warning-bg:#3b3023;
+ --maps-success-bg:#203b34; --maps-danger-bg:#412c32;
+ --el-bg-color:#1d2633; --el-bg-color-page:#141b25; --el-bg-color-overlay:#253144;
+ --el-text-color-primary:#e3eaf3; --el-text-color-regular:#c9d5e4; --el-text-color-secondary:#a8b8cc;
+ --el-text-color-placeholder:#94a5ba; --el-border-color:#46556b; --el-border-color-light:#3d4b60;
+ --el-border-color-lighter:#344155; --el-fill-color-blank:#1d2633;
+ --el-fill-color-light:#263345; --el-fill-color-lighter:#233043;
+ --el-color-primary:#9cbde9; --el-color-primary-light-3:#bed3f0; --el-color-primary-light-5:#748fae;
+ --el-color-primary-light-7:#465e7a; --el-color-primary-light-8:#344860; --el-color-primary-light-9:#283a50;
+}
+body {color:var(--maps-text);background:var(--maps-page)}
+
+html.dark {
+ --el-color-success:#8fd3a5; --el-color-success-light-9:#203b34; --el-color-success-light-8:#2b4a3e;
+ --el-color-warning:#e7c183; --el-color-warning-light-9:#3b3023; --el-color-warning-light-8:#51412b;
+ --el-color-danger:#f1a1a9; --el-color-danger-light-9:#412c32; --el-color-danger-light-8:#58343d;
+ --el-color-info:#b5c4d6; --el-color-info-light-9:#2b3543; --el-color-info-light-8:#354354;
+}
+html.dark .el-button--primary:not(.is-plain):not(.is-link):not(.is-text) {
+ --el-button-text-color:#142137; --el-button-hover-text-color:#142137; --el-button-active-text-color:#142137;
+}
+
+html.dark .el-button--success:not(.is-plain):not(.is-link):not(.is-text),html.dark .el-button--warning:not(.is-plain):not(.is-link):not(.is-text),html.dark .el-button--danger:not(.is-plain):not(.is-link):not(.is-text),html.dark .el-button--info:not(.is-plain):not(.is-link):not(.is-text){--el-button-text-color:#142137;--el-button-hover-text-color:#142137;--el-button-active-text-color:#142137}

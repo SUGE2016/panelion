@@ -1,0 +1,4 @@
+html { --maps-font-scale: 1; }
+html[data-font-size="large"] { --maps-font-scale: 1.15; }
+html[data-font-size="larger"] { --maps-font-scale: 1.3; }
+:root { --el-font-size-base: calc(14px * var(--maps-font-scale)); --el-font-size-small: calc(13px * var(--maps-font-scale)); --el-font-size-extra-small: calc(12px * var(--maps-font-scale)); --el-font-size-medium: calc(16px * var(--maps-font-scale)); --el-font-size-large: calc(18px * var(--maps-font-scale)); }
