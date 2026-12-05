@@ -169,3 +169,9 @@ var PanelionPicker = (function () {
   return {open,close,reply};
 })();
 </script>
+
+<script type="text/javascript">
+if (window.parent !== window) {
+  $.ajax({url:'panelion/editor/bridge.js',dataType:'script',cache:true});
+}
+</script>

@@ -28,6 +28,7 @@ kanban:
     type: ${KANBAN_BROKER_TYPE:amqp}
     url: ${KANBAN_BROKER_URL:}
   workflow:
+    editor-url: ${KANBAN_WORKFLOW_EDITOR_URL:}
     type: ${KANBAN_WORKFLOW_TYPE:noop}
     nodered:
       base-url: ${KANBAN_WORKFLOW_BASE_URL:}

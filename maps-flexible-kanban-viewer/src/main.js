@@ -2,8 +2,7 @@ import Vue from "vue";
 import App from "./App.vue";
 import store from "./store/index";
 import router from "./router";
-import VueI18n from 'vue-i18n'
-import { readLocale } from './util/locale'
+import { installTranslations } from "./util/translations";
 import api from "./api/api";
 import util from "./util/util";
 import widget from "./util/widgets";
@@ -93,15 +92,7 @@ router.afterEach((to) => {
     document.title = routeDocumentTitle(to);
 });
 /* 引入多语言 开始*/
-Vue.use(VueI18n)
-const i18n = new VueI18n({
-    locale: readLocale(),
-    messages: {
-      'zh': require('./lang/zh.js'),
-      'en': require('./lang/en.js')
-    },
-    silentTranslationWarn: true
-})
+installTranslations(Vue);
 /* 引入多语言 结束*/
 
 function showBootFault(detail) {
@@ -137,7 +128,6 @@ window.addEventListener("error", (event) => {
 new Vue({
     router,
     store,
-    i18n,
     render: h => h(App)
 }).$mount("#app");
 

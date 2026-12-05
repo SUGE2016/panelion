@@ -108,7 +108,14 @@ def main():
     run([sys.executable, "scripts/test_authoring_flow.py"])
     run([sys.executable, "scripts/test_app_access.py"])
     run([sys.executable, "scripts/test_scoped_workflow.py"])
-    run(["node", "--test", "integrations/node-red/test/routing.test.cjs"])
+    run(
+        [
+            "node",
+            "--test",
+            "integrations/node-red/test/routing.test.cjs",
+            "integrations/node-red/test/embed.test.cjs",
+        ]
+    )
     run([sys.executable, "scripts/test_node_red_plugin.py"])
     run([sys.executable, "scripts/test_vendor_runtime.py"])
     run([sys.executable, "scripts/test_demo_browser.py"])

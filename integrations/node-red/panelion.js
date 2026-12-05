@@ -10,6 +10,17 @@ module.exports = function (RED) {
   }, 30000);
   sweep.unref();
 
+  RED.httpAdmin.get("/panelion/editor/embed-config", RED.auth.needsPermission("flows.write"), (_req,res) => {
+    const origins = RED.settings && RED.settings.panelionCreatorOrigins || [];
+    if (!RED.settings || !RED.settings.adminAuth) return res.status(503).json({error:"Enable editor authentication"});
+    try { require("./embed-settings.js")(origins); } catch (_) { return res.status(503).json({error:"Invalid Creator origins"}); }
+    res.set("Cache-Control","no-store");
+    return res.json({origins});
+  });
+  RED.httpAdmin.get("/panelion/editor/bridge.js", RED.auth.needsPermission("flows.read"), (_req,res) => {
+    res.type("application/javascript").send(require("node:fs").readFileSync(require("node:path").join(__dirname,"editor-bridge.js"),"utf8"));
+  });
+
   function Connection(config) {
     RED.nodes.createNode(this, config);
     const parsed = new URL(config.baseUrl);

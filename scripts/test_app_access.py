@@ -4,7 +4,9 @@ from service_fixture import ServiceFixture
 
 
 def run(mode):
-    with ServiceFixture({"KANBAN_ACCESS_MODE": mode}) as service:
+    with ServiceFixture(
+        {"KANBAN_ACCESS_MODE": mode, "KANBAN_WORKFLOW_EDITOR_URL": "https://flows.example/red/"}
+    ) as service:
         admin = service.login()["access_token"]
         for name in ("alice", "bob"):
             status, data = service.call(
@@ -41,7 +43,11 @@ def run(mode):
             pages.append(page)
         a, b = (item["id"] for item in apps)
         pa, pb = (item["id"] for item in pages)
+        endpoint = "/api/access/apps/" + a + "/editor"
+        call(endpoint, token="", status=401)
+        assert call(endpoint)["url"] == "https://flows.example/red/"
         if mode == "shared":
+            assert call(endpoint, token=alice)["enabled"]
             assert len(call("/app/list", token=alice)) == 2
             call("/pages/" + pb, token=alice)
             call("/api/access/apps/" + a + "/grants/alice", "PUT", ["manage"], alice, 403)
@@ -56,12 +62,15 @@ def run(mode):
         assert [row["id"] for row in call("/app/list", token=alice)] == [a]
         assert [row["id"] for row in call("/app/list", token=bob)] == [b]
         call("/pages/" + pa, token=alice)
+        call(endpoint, token=alice, status=403)
         call("/pages/" + pb, token=alice, status=403)
         call("/pages?appId=" + b, token=alice, status=403)
         call("/pages", "POST", {"appId": a, "name": "forbidden"}, alice, 403)
         call("/app/publishApp", "POST", {"id": a}, alice, 403)
         call("/api/access/apps/" + a + "/grants/alice", "PUT", ["manage"], alice, 403)
         call("/api/access/apps/" + a + "/grants/alice", "PUT", ["read", "edit"])
+        assert call(endpoint, token=alice)["enabled"]
+        call("/api/access/apps/" + b + "/editor", token=alice, status=403)
         call("/app/package?appId=" + a, token=alice, status=403)
         changed = dict(pages[0], title="Edited")
         call("/pages?pageId=" + pa, "PUT", changed, alice)
@@ -92,6 +101,7 @@ def run(mode):
         call("/pages/" + pa, token=bob, status=403)
         call("/api/access/apps/" + a + "/grants/alice", "PUT", [])
         assert call("/app/list", token=alice) == []
+        call(endpoint, token=alice, status=403)
         call("/pages/" + pa, token=alice, status=403)
         print(
             "PASS: controlled mode lists, read/edit/publish/manage, cross-App IDs, grant revocation and legacy global-feed denial",
