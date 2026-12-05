@@ -70,7 +70,9 @@
     ]
   },
   "overrides": {
-    "tinypool": "2.2.0"
+    "tinypool": "2.2.0",
+    "cross-spawn@<7.0.0": "6.0.8",
+    "cross-spawn@>=7.0.0 <7.1.1": "7.1.1"
   },
   "private": true,
   "license": "SEE LICENSE IN LICENSE.zh-CN.md",
