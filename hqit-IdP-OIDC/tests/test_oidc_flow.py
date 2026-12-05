@@ -1,9 +1,11 @@
+import asyncio
 import base64
 import unittest
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from test_login_boundary import CLIENTS
 from di_identity.authentication.client import auth_request, client_auth
-from di_identity.interfaces.oidc import discovery
+from di_identity.interfaces.oidc import discovery, revoke
 from fastapi import HTTPException
 
 
@@ -57,3 +59,14 @@ class OidcProtocolBoundaryTest(unittest.TestCase):
         self.assertEqual(
             ["client_secret_basic", "none"], discovery()["token_endpoint_auth_methods_supported"]
         )
+
+    def test_public_client_cannot_revoke_confidential_tokens(self):
+        CLIENTS["public"] = {"token_endpoint_auth_method": "none", "redirect_uris": []}
+        request = SimpleNamespace(
+            headers={}, form=AsyncMock(return_value={"client_id": "public", "token": "opaque"})
+        )
+        with self.assertRaises(HTTPException) as caught:
+            asyncio.run(revoke(request))
+        self.assertEqual(401, caught.exception.status_code)
+        self.assertEqual("INVALID_CLIENT", caught.exception.detail)
+        self.assertNotIn("none", discovery()["revocation_endpoint_auth_methods_supported"])

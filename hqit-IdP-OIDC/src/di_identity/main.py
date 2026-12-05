@@ -50,7 +50,7 @@ async def protocol_error(request, error):
             status_code=error.status_code,
             headers=error.headers,
         )
-    if request.url.path == "/token":
+    if request.url.path in ("/token", "/revoke"):
         code = {
             "INVALID_CLIENT": "invalid_client",
             "INVALID_GRANT": "invalid_grant",

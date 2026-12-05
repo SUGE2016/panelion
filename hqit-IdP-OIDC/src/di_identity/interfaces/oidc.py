@@ -4,7 +4,7 @@ import secrets
 from urllib.parse import urlencode, urlsplit
 import jwt
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from ..configuration import CLIENTS, COOKIE, CSRF_COOKIE, ISSUER, KEY, KID, PUBLIC, SECURE
 from ..infrastructure.persistence import connect
 from ..infrastructure.cryptography import b64, digest, now, number
@@ -28,6 +28,11 @@ def discovery():
         issuer=ISSUER,
         authorization_endpoint=ISSUER + "/authorize",
         token_endpoint=ISSUER + "/token",
+        revocation_endpoint=ISSUER + "/revoke",
+        revocation_endpoint_auth_methods_supported=sorted(
+            {c.get("token_endpoint_auth_method", "client_secret_basic") for c in CLIENTS.values()}
+            - {"none"}
+        ),
         end_session_endpoint=ISSUER + "/end-session",
         userinfo_endpoint=ISSUER + "/userinfo",
         jwks_uri=ISSUER + "/jwks",
@@ -392,3 +397,27 @@ def refresh(client_id, form):
         "refresh_token": renewal,
         "scope": row["scope"],
     }
+
+
+@router.post("/revoke")
+async def revoke(request: Request):
+    form = dict(await request.form())
+    client_id, client = client_auth(request, form)
+    if client.get("token_endpoint_auth_method") == "none":
+        raise HTTPException(401, "INVALID_CLIENT")
+    token = form.get("token")
+    if not isinstance(token, str) or not token:
+        raise HTTPException(400, "INVALID_REQUEST")
+    # Hints are optional; lookup always covers the supported refresh token type.
+    with connect() as db:
+        row = db.execute(
+            "DELETE FROM identity_oidc_refresh WHERE digest=%s AND client_id=%s RETURNING account_id,sid",
+            (digest(token), client_id),
+        ).fetchone()
+        if row:
+            # Bound to this client's account and OP session, never the OP session itself.
+            db.execute(
+                "DELETE FROM identity_token WHERE account_id=%s AND client_id=%s AND sid=%s",
+                (row["account_id"], client_id, row["sid"]),
+            )
+    return Response(status_code=200)

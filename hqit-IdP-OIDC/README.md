@@ -21,6 +21,14 @@
 
 发现地址 `/.well-known/openid-configuration`；RS256 公钥 `/jwks`；标准 UserInfo `/userinfo`；SCIM `/scim/v2`。保密客户端访问令牌有效期 5 分钟，Refresh Token 受客户端认证及最长 8 小时浏览器会话约束。停用账号或结束身份会话后 UserInfo 和刷新均拒绝。应用独立保存自己的会话。
 
+## 刷新令牌撤销
+
+`POST /revoke` 遵循 [RFC 7009](https://www.rfc-editor.org/rfc/rfc7009)，发现文档公布 `revocation_endpoint` 和客户端认证方式。保密客户端使用已注册的 `client_secret_basic` 或 `client_secret_post`，以表单提交 `token`，可选 `token_type_hint=refresh_token`。本端点支持 OIDC Refresh Token；未知提示会被忽略。
+
+成功、重复撤销和不属于该客户端的未知令牌均返回空体 HTTP 200。缺少 token 返回 400 `invalid_request`，客户端认证失败返回 401 `invalid_client`。撤销后 `/token` 刷新返回 400 `invalid_grant`；过期令牌、停用账号和已结束身份会话使用相同标准错误。
+
+撤销删除目标 Refresh Token，并清除同账号、同客户端、同浏览器身份会话的访问令牌；其他客户端、其他浏览器及身份会话本身保持有效。现有保密客户端刷新策略不变。客户端自行执行应用会话的空闲与最长时限，退出或达到时限时撤销刷新令牌。
+
 ## 账号与升级
 
 新部署从受保护 JSON 文件初始化：`PYTHONPATH=src python -m di_identity.manage bootstrap --file /private/accounts.json`。每项提供稳定 `id`、`username`、`password`。文件不进入源码仓库。
@@ -34,3 +42,5 @@ MAPS 原有 PostgreSQL 数据库、issuer、用户 id、签名密钥和 Cookie �
 ## 验证
 
 `python -m unittest discover -s tests` 检查密码、客户端认证、重定向和 PKCE 边界。真实数据库登录、跨应用退出、账号停用和角色撤销需在隔离联调环境执行；升级时保留账号、issuer、sub 和数据库备份。
+
+刷新撤销定向集成测试：在专用测试部署设置 `IDP_TEST_ISSUER`、`IDP_TEST_DATABASE_URL` 和 `IDP_TEST_CLIENTS_FILE`（至少两个保密客户端），运行 `python -m unittest discover -s tests -p test_oidc_revocation_integration.py`。测试建立并清理独立账号与会话，不使用既有用户凭据。
