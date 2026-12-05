@@ -9,7 +9,7 @@ function fixture(eventOverrides = {}) {
   const configs = new Map();
   const admin = new Map();
   const RED = {
-    auth: {needsPermission(name) { assert.equal(name,"flows.write"); return (_req,_res,next)=>next(); }},
+    auth: {needsPermission(name) { assert.ok(["flows.write","flows.read"].includes(name)); return (_req,_res,next)=>next(); }},
     httpAdmin: {post(path,guard,handler) {admin.set("POST "+path,handler);}, get(path,guard,handler) {admin.set("GET "+path,handler);}},
     nodes: {
       registerType(name, fn, options) { types.set(name, { fn, options }); },
@@ -144,8 +144,9 @@ test('editor scripts parse and credentials are absent from exported property def
   const fs=require('node:fs'), vm=require('node:vm');
   const html=fs.readFileSync(require('node:path').join(__dirname,'../panelion.html'),'utf8');
   const definitions=new Map();
+  const window={}; window.parent=window;
   for(const match of html.matchAll(/<script type="text\/javascript">([\s\S]*?)<\/script>/g)) {
-    new vm.Script(match[1]).runInNewContext({RED:{nodes:{registerType:(name,definition)=>definitions.set(name,definition)}},Map});
+    new vm.Script(match[1]).runInNewContext({RED:{nodes:{registerType:(name,definition)=>definitions.set(name,definition)}},Map,window});
   }
   for(const definition of definitions.values()) {
     for(const key of Object.keys(definition.defaults||{})) assert.equal(/password|token|ingress/i.test(key),false);
