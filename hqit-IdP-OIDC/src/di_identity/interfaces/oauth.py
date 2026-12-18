@@ -46,8 +46,9 @@ async def register(request: Request):
     return oauth.register(body, request.client.host)
 
 
-def consent(handle):
+def consent(request, handle):
     q, client, resource = oauth.pending(handle)
+    request.state.consent_origin = oauth.redirect_origin(q["redirect_uri"])
     return page(
         {"request": handle},
         mode="oauth-consent",
@@ -83,7 +84,7 @@ def authorize(request: Request):
             (digest(handle), Jsonb(q), now() + 300),
         )
     if oauth.session(request):
-        return consent(handle)
+        return consent(request, handle)
     return page({"request": handle}, mode="oauth-login")
 
 
@@ -111,7 +112,7 @@ async def login(request: Request):
             "INSERT INTO identity_session(digest,account_id,expires_at,sid) VALUES(%s,%s,%s,%s)",
             (digest(cookie), account["id"], now() + 28800, sid),
         )
-    response = consent(handle)
+    response = consent(request, handle)
     response.set_cookie(COOKIE, cookie, httponly=True, secure=SECURE, samesite="lax", max_age=28800)
     return response
 

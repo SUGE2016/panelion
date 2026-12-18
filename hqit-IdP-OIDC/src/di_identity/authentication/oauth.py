@@ -5,6 +5,7 @@ import json
 import os
 import re
 import secrets
+from ipaddress import IPv6Address
 from urllib.parse import urlsplit, urlencode
 from fastapi import HTTPException
 from psycopg.types.json import Jsonb
@@ -19,13 +20,30 @@ def fail(code="invalid_request", status=400):
     raise HTTPException(status, code)
 
 
+def redirect_origin(uri):
+    # Only a canonical origin may enter the consent page's CSP.
+    p = urlsplit(uri)
+    host = p.hostname
+    if not host or p.username is not None or p.password is not None or p.fragment:
+        raise ValueError("Invalid redirect")
+    if ":" in host:
+        if "%" in host:
+            raise ValueError("Invalid IPv6 host")
+        host = f"[{IPv6Address(host)}]"
+    else:
+        host = host.encode("idna").decode("ascii")
+        if not re.fullmatch(r"[a-zA-Z0-9.-]+", host):
+            raise ValueError("Invalid redirect host")
+    port = f":{p.port}" if p.port is not None else ""
+    return f"{p.scheme}://{host}{port}"
+
+
 def redirect_ok(uri):
     if not isinstance(uri, str) or len(uri) > 2048:
         return False
     try:
         p = urlsplit(uri)
-        if p.fragment or p.username or p.password or not p.hostname:
-            return False
+        redirect_origin(uri)
         return p.scheme == "https" or (
             p.scheme == "http" and p.hostname in ("127.0.0.1", "::1", "localhost")
         )

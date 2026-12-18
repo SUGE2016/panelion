@@ -86,7 +86,7 @@ async def headers(request, call_next):
             "X-Content-Type-Options": "nosniff",
             "Referrer-Policy": "strict-origin",
             "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self' "
-            + FORM_TARGETS
+            + getattr(request.state, "consent_origin", FORM_TARGETS)
             + "; frame-ancestors 'none'",
         }
     )

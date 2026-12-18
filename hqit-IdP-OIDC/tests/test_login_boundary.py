@@ -40,3 +40,16 @@ class LoginBoundaryTest(unittest.TestCase):
         for supplied in [None, "https://evil.example.test"]:
             with self.assertRaises(HTTPException):
                 origin(SimpleNamespace(headers={"origin": supplied}))
+
+    def test_registered_redirect_origin_for_consent(self):
+        from di_identity.authentication.oauth import redirect_ok, redirect_origin
+
+        for uri, origin in [
+            ("http://localhost:18294/sync/callback", "http://localhost:18294"),
+            ("http://[::1]:8040/callback", "http://[::1]:8040"),
+            ("https://app.example.org/auth?next=abc", "https://app.example.org"),
+        ]:
+            self.assertTrue(redirect_ok(uri))
+            self.assertEqual(redirect_origin(uri), origin)
+        for uri in ["https://example.org;data:/", "https://*.example.org/", "https://host:99999/", "https://host other/"]:
+            self.assertFalse(redirect_ok(uri))
