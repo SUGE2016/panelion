@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.*;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -87,6 +88,8 @@ public class RealtimeHub implements LiveFanout {
 
     public int size() { return clients.size(); }
 
+    // ContextClosedEvent precedes the web server's graceful shutdown wait.
+    @EventListener(ContextClosedEvent.class)
     @PreDestroy
     void shutdown() {
         clients.forEach(Client::close);
