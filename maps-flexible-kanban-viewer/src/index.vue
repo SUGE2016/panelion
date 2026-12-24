@@ -240,6 +240,7 @@ import { getBuildVersion } from "./buildVersion";
 import { isOptionalMenu, readCreateMenus } from "./util/createMenus";
 import { shellEmbedNavItems } from "./util/shellEmbeds";
 import { pluginHref, pluginOriginOf } from "./util/frameSrc";
+import { readKanbanAuth, clearKanbanAuth } from "./util/autoLogin";
 import { createKanbanRealtime } from "./util/kanbanRealtime";
 import { registerWidget } from "./util/host";
 import { rememberLocale, syncSessionLocale } from "./util/locale";
@@ -866,6 +867,16 @@ export default {
         this.realtime.disconnect();
       }
       this.realtime = createKanbanRealtime({
+        onAuthFailure: function (status, token) {
+          if (status === 403) {
+            if (self.$Message) self.$Message.error("当前账号无权订阅实时消息");
+            return;
+          }
+          const saved = readKanbanAuth();
+          if (saved && saved.token === token) clearKanbanAuth();
+          if (sessionStorage.getItem("token") === token) sessionStorage.removeItem("token");
+          self.$router.replace({ path: "/login", query: { redirect: self.$route.fullPath } });
+        },
         onOpen: function () {
           self.MQState = true;
           self.MQCount++;

@@ -19,6 +19,11 @@ public class AuthTokenService {
     @Resource
     private AccessTokenDenylist denylist;
 
+    @Resource
+    private org.springframework.context.ApplicationEventPublisher events;
+
+    public record Revoked(String key) {}
+
     public AuthInfoVO issue(UserInfo userInfo) {
         return issue(userInfo, false);
     }
@@ -46,7 +51,9 @@ public class AuthTokenService {
         try {
             Date exp = jwtUtil.parseSigned(token).getExpiration();
             long until = exp != null ? exp.getTime() : System.currentTimeMillis();
-            denylist.revoke(jwtUtil.revokeKey(token), until);
+            String key = jwtUtil.revokeKey(token);
+            denylist.revoke(key, until);
+            events.publishEvent(new Revoked(key));
             return true;
         } catch (ExpiredJwtException ex) {
             return true;

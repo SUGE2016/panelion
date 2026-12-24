@@ -20,6 +20,31 @@ class AuthorizationTest(unittest.TestCase):
     def setUp(self):
         self.token = self.service.login()["access_token"]
 
+    def test_realtime_replay_and_logout(self):
+        path = "/realtime/stream"
+        self.assertEqual(self.service.call(path)[0], 401)
+        event = secrets.token_hex(6)
+        for app, instance, value in [("a", "x", 0), ("a", "y", 1), ("b", "x", 2), ("a", "x", 3)]:
+            payload = dict(appId=app, instanceId=instance, eventName=event, data=value)
+            status, body = self.service.call("/workflow/callback", "POST", payload, self.token)
+            self.assertEqual((status, body["code"]), (200, 0))
+        request = urllib.request.Request(
+            self.service.base + path, headers={"Authorization": "Bearer " + self.token}
+        )
+        with urllib.request.urlopen(request, timeout=5) as stream:
+            replay = []
+            for line in stream:
+                if line.strip() == b"event:status":
+                    break
+                if line.startswith(b"data:"):
+                    frame = json.loads(line[5:])
+                    if frame.get("eventName") == event:
+                        replay.append(frame["data"])
+            self.assertEqual(replay, [1, 2, 3])
+            self.assertEqual(self.service.call("/auth/logout", "POST", {}, self.token)[0], 200)
+            self.assertNotIn(b"event:message", stream.read())
+        self.assertEqual(self.service.call(path, token=self.token)[0], 401)
+
     def test_anonymous_access_is_denied(self):
         cases = [
             ("/widgetGroups", "GET", None),
