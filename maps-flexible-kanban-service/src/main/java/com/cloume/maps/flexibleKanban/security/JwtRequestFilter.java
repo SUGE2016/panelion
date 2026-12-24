@@ -4,8 +4,7 @@ import com.cloume.maps.flexibleKanban.dao.UserRepository;
 import com.cloume.maps.flexibleKanban.model.UserInfo;
 import com.cloume.maps.flexibleKanban.service.AuthTokenService;
 import com.cloume.maps.flexibleKanban.utils.JwtUtil;
-import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.JwtException;
+import com.nimbusds.jwt.JWTClaimsSet;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.Date;
@@ -50,15 +49,15 @@ public class JwtRequestFilter extends OncePerRequestFilter {
             return;
         }
         String compact = header.substring(7).trim();
-        Claims claims;
+        JWTClaimsSet claims;
         try {
             claims = jwt.parseSigned(compact);
-        } catch (JwtException | IllegalArgumentException invalidToken) {
+        } catch (IllegalArgumentException invalidToken) {
             reject(request, response);
             return;
         }
         String username = claims.getSubject();
-        Date expiry = claims.getExpiration();
+        Date expiry = claims.getExpirationTime();
         if (username == null || username.isBlank() || expiry == null
                 || !expiry.after(new Date()) || tokens.isRevoked(compact)) {
             reject(request, response);

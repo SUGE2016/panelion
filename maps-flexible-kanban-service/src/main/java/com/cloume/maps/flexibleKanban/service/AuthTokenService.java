@@ -4,8 +4,6 @@ import com.cloume.maps.flexibleKanban.model.UserInfo;
 import com.cloume.maps.flexibleKanban.model.vo.AuthInfoVO;
 import com.cloume.maps.flexibleKanban.security.AccessTokenDenylist;
 import com.cloume.maps.flexibleKanban.utils.JwtUtil;
-import io.jsonwebtoken.ExpiredJwtException;
-import io.jsonwebtoken.JwtException;
 import org.springframework.stereotype.Service;
 
 import jakarta.annotation.Resource;
@@ -49,15 +47,13 @@ public class AuthTokenService {
         String token = stripBearer(authorizationHeader);
         if (token.isEmpty()) return false;
         try {
-            Date exp = jwtUtil.parseSigned(token).getExpiration();
+            Date exp = jwtUtil.expirationOf(token);
             long until = exp != null ? exp.getTime() : System.currentTimeMillis();
             String key = jwtUtil.revokeKey(token);
             denylist.revoke(key, until);
             events.publishEvent(new Revoked(key));
             return true;
-        } catch (ExpiredJwtException ex) {
-            return true;
-        } catch (JwtException | IllegalArgumentException ex) {
+        } catch (IllegalArgumentException ex) {
             return false;
         }
     }

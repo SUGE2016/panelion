@@ -126,7 +126,7 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
         if (!allowed(actor, target, "read")) AppAccess.deny();
         Instant expiry =
                 jwt.parseSigned(AuthTokenService.stripBearer(authorization))
-                        .getExpiration()
+                        .getExpirationTime()
                         .toInstant();
         if (expiry.isAfter(Instant.now().plusSeconds(3600)))
             expiry = Instant.now().plusSeconds(3600);
