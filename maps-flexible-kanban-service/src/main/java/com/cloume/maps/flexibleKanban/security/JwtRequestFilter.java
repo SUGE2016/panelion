@@ -17,12 +17,15 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
+import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /** Validates a presented bearer token before creating the request's security context. */
 @Component
 public class JwtRequestFilter extends OncePerRequestFilter {
+    private final RequestAttributeSecurityContextRepository requestContext =
+            new RequestAttributeSecurityContextRepository();
     private final UserRepository users;
     private final JwtUtil jwt;
     private final AuthTokenService tokens;
@@ -76,6 +79,8 @@ public class JwtRequestFilter extends OncePerRequestFilter {
                 principal, null, principal.getAuthorities());
         authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
         SecurityContextHolder.getContext().setAuthentication(authentication);
+        // Restore the verified identity on MVC async completion without creating an HTTP session.
+        requestContext.saveContext(SecurityContextHolder.getContext(), request, response);
         chain.doFilter(request, response);
     }
 
