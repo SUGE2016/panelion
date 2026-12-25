@@ -42,6 +42,7 @@ function isHostEvent(name) {
  * 未登记的 id、未声明的事件名，宿主一律不转。
  */
 const declared = {};
+const valuesByHost = new WeakMap();
 
 function nameSet(list) {
   const set = {};
@@ -64,7 +65,10 @@ export function registerWidget(id, decl) {
 export function unregisterWidget(id) {
   if (!id) return;
   delete declared[id];
-  if (window.widgetHost && window.widgetHost.unlisten) window.widgetHost.unlisten(id);
+  const host = window.widgetHost;
+  const values = valuesByHost.get(host);
+  if (values) delete values[id];
+  if (host && host.unlisten) host.unlisten(id);
 }
 
 function refuse(id, what) {
@@ -235,6 +239,7 @@ export function installHost({ Vue, store, widget, bus, runtimeBase }) {
     },
   };
   // 冻结：元件不能往 host 上挂东西、也不能改写口子；能用的就是上面这几个
+  valuesByHost.set(host, values);
   Object.freeze(host);
   window.widgetHost = host;
   return host;
