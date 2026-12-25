@@ -48,7 +48,7 @@ widget.getSystemInfo = () => {
     return systemInfo;
 };
 // @deprecated 元件不得直接访问接口（只 emit 事件 / listen 结果，接口在 handler 侧）。
-// 仅为 customer 包（DPS / GW / YL / WHZX）过渡保留，内建件与 window.widgetHost 都不再暴露它；宿主 commitWorkflow 内部用。
+// Kept for the host event dispatcher and legacy integrations.
 widget.service = service;
 
 // 行内样式转rem的方法
