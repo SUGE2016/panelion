@@ -81,3 +81,52 @@ test('focused input accepts either suffix once per scan and ignores IME confirma
   press('NumpadEnter');
   assert.equal(events.length, 2);
 });
+
+test('suffix text and an ordered key sequence strip framing and submit just once', () => {
+  const { mount, key, events } = scannerFixture();
+  const input = mount('scan');
+  input.loadConfig({ submitKey: 'Custom', scanPrefix: 'S:', scanSuffix: '##', scanKeys: 'Enter Tab' });
+  for (const ch of 'S:ABC##') key(ch);
+  assert.equal(key('Tab'), false);
+  assert.equal(key('Enter'), true);
+  assert.deepEqual(events, []);
+  assert.equal(key('Tab'), true);
+  assert.equal(input.value, 'ABC');
+  key('Enter'); key('Tab');
+  for (const ch of 'S:DEF##') key(ch);
+  key('Enter'); key('Tab');
+  assert.equal(input.value, 'DEF');
+  assert.deepEqual(events, ['scan', 'scan']);
+});
+
+test('function keys and printable delimiters work on the focused input', () => {
+  const { mount, events } = scannerFixture();
+  const input = mount('scan');
+  input.loadConfig({ submitKey: 'Custom', scanKeys: 'F8' });
+  input.onInput({ target: { value: 'SKU1' } });
+  const press = (props) => input.onKeydown({ key: 'F8', preventDefault() {}, ...props });
+  press({ ctrlKey: true }); press({ repeat: true }); press({ keyCode: 229 });
+  assert.equal(events.length, 0);
+  press();
+  input.loadConfig({ submitKey: 'Text', scanSuffix: 'END' });
+  input.onInput({ target: { value: 'SKU2EN' } });
+  assert.equal(events.length, 1);
+  input.onInput({ target: { value: 'SKU2END' } });
+  assert.equal(input.value, 'SKU2');
+  assert.equal(events.length, 2);
+});
+
+test('incomplete custom settings, missing prefix and interrupted sequences never submit', () => {
+  const { mount, key, events } = scannerFixture();
+  const input = mount('scan');
+  input.loadConfig({ submitKey: 'Text' });
+  key('X'); key('Enter');
+  input.loadConfig({ submitKey: 'Custom' });
+  key('Enter');
+  input.loadConfig({ submitKey: 'Custom', scanKeys: 'F8 Tab', scanPrefix: 'P' });
+  key('F8'); key('Tab');
+  input.onInput({ target: { value: 'PX' } });
+  key('F8'); key('Y'); key('Tab');
+  key('F8'); input.resetSequence(); key('Tab');
+  assert.deepEqual(events, []);
+});

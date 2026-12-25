@@ -3,7 +3,7 @@
   "tag": "kb-text-input",
   "runtime": "vue2",
   "kind": "core",
-  "version": "v1.1.0",
+  "version": "v1.2.0",
   "description": "文本输入，按扫码头结束键提交。空闲时收扫码，不抢其它输入框。",
   "entry": "src/TextInput.vue",
   "icon": "icon.png",
@@ -13,11 +13,16 @@
   "listens": [],
   "properties": [
     { "key": "placeholder", "label": "占位文字", "element": "el-input", "value": "", "customized": false },
-    { "key": "submitKey", "label": "扫码结束键", "element": "el-select", "value": "Enter", "customized": false, "options": [
+    { "key": "submitKey", "label": "扫码结束方式", "element": "el-select", "value": "Enter", "customized": false, "options": [
       { "id": "Enter", "name": "回车（Enter）" },
       { "id": "Tab", "name": "制表（Tab）" },
-      { "id": "Either", "name": "回车或制表" }
+      { "id": "Either", "name": "回车或制表" },
+      { "id": "Custom", "name": "自定义按键序列" },
+      { "id": "Text", "name": "仅文字后缀" }
     ]},
+    { "key": "scanPrefix", "label": "扫码前缀文字", "element": "el-input", "value": "", "customized": false },
+    { "key": "scanSuffix", "label": "扫码后缀文字", "element": "el-input", "value": "", "customized": false },
+    { "key": "scanKeys", "label": "按键序列（如 F8 或 Enter Tab）", "element": "el-input", "value": "", "customized": false },
     { "key": "hidden", "label": "隐藏输入框", "element": "el-switch", "value": false, "customized": false },
     { "key": "idleCapture", "label": "空闲时收扫码", "element": "el-switch", "value": true, "customized": false }
   ]
