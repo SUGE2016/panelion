@@ -1,8 +1,8 @@
 <template>
   <div class="basecom">
-    <component v-if="url" :is="mode" v-bind="$attrs" v-on="$listeners">
+    <component :key="registrationKey" v-if="url" :is="mode" v-bind="$attrs" v-on="$listeners">
     </component>
-    <component v-else :is="name" v-bind="$attrs" v-on="$listeners"> </component>
+    <component :key="registrationKey" v-else :is="name" v-bind="$attrs" v-on="$listeners"> </component>
   </div>
 </template>
 
@@ -31,6 +31,7 @@ export default {
       default: "",
     },
     // widget.json 的声明（随 Widget 目录下发）：宿主据此登记，未声明的 emit / listen 不转
+    localInputs: { type: Array, default: () => [] },
     emits: {
       type: Array,
       default: () => [],
@@ -41,8 +42,19 @@ export default {
     },
   },
   inheritAttrs: true,
+  computed: {
+    registrationKey() {
+      return JSON.stringify([this.$attrs.pageId, this.$attrs.id, this.localInputs, this.emits, this.listens]);
+    },
+  },
   created() {
-    registerWidget(this.$attrs.id, { emits: this.emits, listens: this.listens });
+    this.$watch("registrationKey", () => {
+      if (this._releaseRegistration) this._releaseRegistration();
+      this._releaseRegistration = registerWidget(this.$attrs.id, {
+        pageId: this.$attrs.pageId, localInputs: this.localInputs,
+        emits: this.emits, listens: this.listens,
+      });
+    }, { immediate: true });
   },
   beforeDestroy() {
     unregisterWidget(this.$attrs.id);

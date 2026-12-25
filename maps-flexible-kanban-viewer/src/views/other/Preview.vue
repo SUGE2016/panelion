@@ -9,6 +9,7 @@
           <AsyncComponent v-for="(comitem, index) in (divitem.components || [])" :key="index"
             :id="comitem.id" :pageId="divitem.pageId" :ref="comitem.id" :url="comitem.src"
             :name="comitem.componentName" :listen="comitem.listen" :listenEvent="comitem.listenEvent || comitem.listen" :emits="comitem.emits" :listens="comitem.listens" @init="init" :widgetstate="widgetstate"
+            :local-inputs="comitem.localInputs"
             :MQState="MQState" :MQCount="MQCount" />
         </template>
       </div>
@@ -24,6 +25,7 @@
             :style="getstylestr(comitem.styles, divitem.styles, null, comitem.properties, comitem.id)">
             <AsyncComponent :id="comitem.id" :pageId="divitem.pageId" :ref="comitem.id" :url="comitem.src"
               :name="comitem.componentName" :listen="comitem.listen" :listenEvent="comitem.listenEvent || comitem.listen" :emits="comitem.emits" :listens="comitem.listens" @init="init" :widgetstate="widgetstate"
+              :local-inputs="comitem.localInputs"
               :MQState="MQState" :MQCount="MQCount"></AsyncComponent>
           </div>
         </template>
@@ -36,6 +38,7 @@
         :style="getstylestr(comitem.styles, treedata.styles, null, comitem.properties, comitem.id)">
         <AsyncComponent :id="comitem.id" :pageId="treedata.pageId" :ref="comitem.id" :url="comitem.src"
           :name="comitem.componentName" :listen="comitem.listen" :listenEvent="comitem.listenEvent || comitem.listen" :emits="comitem.emits" :listens="comitem.listens" @init="init" :widgetstate="widgetstate"
+          :local-inputs="comitem.localInputs"
           :MQState="MQState" :MQCount="MQCount"></AsyncComponent>
       </div>
     </template>

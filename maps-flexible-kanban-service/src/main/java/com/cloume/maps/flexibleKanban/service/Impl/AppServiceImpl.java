@@ -20,6 +20,9 @@ import org.springframework.stereotype.Service;
 
 import jakarta.persistence.criteria.Predicate;
 import java.util.List;
+import java.util.Map;
+import java.util.ArrayList;
+import java.util.HashMap;
 
 /**
  * @ClassName AppServiceImpl
@@ -66,6 +69,9 @@ public class AppServiceImpl implements IAppService {
 
     @Autowired
     private PanelWidgetRelationRepository panelWidgetRelationRepository;
+
+    @Autowired
+    private WidgetRepository widgetRepository;
 
     @Autowired
     private PanelWidgetRelationClientRepository panelWidgetRelationClientRepository;
@@ -126,9 +132,26 @@ public class AppServiceImpl implements IAppService {
         try {
             App app = appRepository.getOne(appId);
             // Validate every contract before changing the published snapshot or release version.
-            for (MapsPage page : pageRepository.findAllByAppId(appId))
+            List<MapsPage> mapsPageList = pageRepository.findAllByAppId(appId);
+            Map<String, List<PanelForPage>> panels = new HashMap<>();
+            Map<String, List<PanelWidgetRelation>> instances = new HashMap<>();
+            for (MapsPage page : mapsPageList) {
+                List<PanelForPage> pagePanels = panelForPageRepository.findAllByPageId(page.getId());
+                panels.put(page.getId(), pagePanels);
+                List<PanelWidgetRelation> rows = new ArrayList<>();
+                for (PanelForPage panel : pagePanels) {
+                    List<PanelWidgetRelation> items = panelWidgetRelationRepository.findAllByPanelId(panel.getId());
+                    instances.put(panel.getId(), items);
+                    if (!Boolean.TRUE.equals(panel.getIsRemoved())) rows.addAll(items);
+                }
+                try {
+                    new LocalInputs(id -> widgetRepository.findById(id).orElse(null)).validate(rows);
+                } catch (IllegalArgumentException invalid) {
+                    return RestResponse.bad(-400, invalid.getMessage());
+                }
                 for (PageRoute route : pageRouteRepository.findAllByAppIdAndPageId(appId, page.getId()))
                     com.cloume.maps.flexibleKanban.workflow.routing.WorkflowSchema.contract(JSON.parseObject(route.getDataString()));
+            }
             app.setIsNewVersion(false);
             Integer version = app.getReleaseVersion() == null ? 0 : app.getReleaseVersion();
             app.setReleaseVersion(version + 1);
@@ -141,7 +164,6 @@ public class AppServiceImpl implements IAppService {
             appClientRepository.save(appClient);
             synchronizationAppTheme(app);
             //同步page表格
-            List<MapsPage> mapsPageList = pageRepository.findAllByAppId(appId);
             for (MapsPage mapsPage : mapsPageList) {
                 List<PageRoute> pageRouteList = pageRouteRepository.findAllByAppIdAndPageId(appId, mapsPage.getId());//查询app下的page
                 if (pageRouteList.size() > 0) {
@@ -152,10 +174,10 @@ public class AppServiceImpl implements IAppService {
                         pageRouteClientRepository.save(pageRoutevo);
                     }
                 }
-                List<PanelForPage> panelForPageList = panelForPageRepository.findAllByPageId(mapsPage.getId());//查询page下的panel
+                List<PanelForPage> panelForPageList = panels.get(mapsPage.getId());
                 if (panelForPageList.size() > 0) {
                     for (PanelForPage panelForPage : panelForPageList) {
-                        List<PanelWidgetRelation> panelWidgetRelationList = panelWidgetRelationRepository.findAllByPanelId(panelForPage.getId());//查询panel下的widget
+                        List<PanelWidgetRelation> panelWidgetRelationList = instances.get(panelForPage.getId());
                         if (panelWidgetRelationList.size() > 0) {
                             for (PanelWidgetRelation panelWidgetRelation : panelWidgetRelationList) {
                                 PanelWidgetRelationClient panelWidgetRelationClient = new PanelWidgetRelationClient();
