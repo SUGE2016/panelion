@@ -46,6 +46,56 @@ public class AppAccess {
                 "CREATE TABLE IF NOT EXISTS app_access_grant (app_id VARCHAR(128) NOT NULL, subject"
                         + " VARCHAR(128) NOT NULL, operation VARCHAR(16) NOT NULL, PRIMARY"
                         + " KEY(app_id,subject,operation))");
+        jdbc.execute(
+                "CREATE TABLE IF NOT EXISTS app_handler_grant (app_id VARCHAR(128) NOT NULL,"
+                        + " handler_id VARCHAR(255) NOT NULL, PRIMARY KEY(app_id,handler_id))");
+    }
+
+    /** Handler identity is independent of the adapter. Admin rights never expand an app grant. */
+    public record HandlerScope(boolean shared, Set<String> ids) {
+        public boolean allows(String id) {
+            return shared || (id != null && ids.contains(id));
+        }
+
+        public void require(String id) {
+            if (!allows(id)) deny();
+        }
+    }
+
+    public HandlerScope handlerScope(String appId) {
+        if (!controlled) return new HandlerScope(true, Set.of());
+        if (appId == null || appId.isBlank()) deny();
+        return new HandlerScope(
+                false,
+                Set.copyOf(
+                        jdbc.queryForList(
+                                "SELECT handler_id FROM app_handler_grant WHERE app_id=?",
+                                String.class,
+                                appId)));
+    }
+
+    private void checkHandlerAdmin(String appId) {
+        requireAdmin();
+        if (!controlled)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Shared access mode");
+        if (apps.findById(appId).filter(a -> !Boolean.TRUE.equals(a.getIsRemoved())).isEmpty())
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    }
+
+    public Set<String> handlerGrants(String appId) {
+        checkHandlerAdmin(appId);
+        return new TreeSet<>(handlerScope(appId).ids());
+    }
+
+    @Transactional
+    public void replaceHandlerGrants(String appId, Set<String> ids) {
+        checkHandlerAdmin(appId);
+        for (String id : ids)
+            if (id == null || id.isBlank() || !id.equals(id.strip()) || id.length() > 255)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid handler ID");
+        jdbc.update("DELETE FROM app_handler_grant WHERE app_id=?", appId);
+        for (String id : ids)
+            jdbc.update("INSERT INTO app_handler_grant(app_id,handler_id) VALUES(?,?)", appId, id);
     }
 
     public boolean controlled() {

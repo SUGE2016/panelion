@@ -181,6 +181,7 @@ def main():
                 "data": {"listenEvent": "calculated"},
             },
         )
+        call("/api/access/apps/" + app["id"] + "/handler-grants", "PUT", ["double"])
         binding = call(
             "/app/event",
             "POST",
@@ -201,6 +202,21 @@ def main():
         call("/app?appId=" + app["id"], "PUT", app)
         call("/api/access/apps/" + app["id"] + "/grants/alice", "PUT", ["read", "execute"])
         call("/api/access/apps/" + app["id"] + "/grants/designer", "PUT", ["read", "edit"])
+        other = call("/app", "POST", {"name": "Second application", "stats": {}})
+        call("/api/access/apps/" + other["id"] + "/grants/designer", "PUT", ["read", "edit"])
+        designer = service.login("designer")["access_token"]
+
+        def catalog(target):
+            status, body = service.call(
+                "/api/access/apps/" + target["id"] + "/handlers", token=designer
+            )
+            assert status == 200 and body["code"] == 0
+            return {handler["name"] for handler in body["result"]}
+
+        other_grants = "/api/access/apps/" + other["id"] + "/handler-grants"
+        assert catalog(app) == {"double"} and not catalog(other)
+        call(other_grants, "PUT", ["double"])
+        assert catalog(other) == {"double"}
         dist = Path(os.environ.get("KANBAN_VIEWER_DIST", ROOT / "maps-flexible-kanban-viewer/dist"))
 
         class Handler(http.server.SimpleHTTPRequestHandler):
@@ -429,6 +445,17 @@ def main():
                         raise AssertionError("Node-RED entry did not restart")
 
                     event = next(row for row in exported_nodes if row["id"] == "event")
+                    assert event["sourceRestricted"] and event["sourceApp"] == app["id"]
+                    # Pinning a deployment must not silently change Panelion permissions.
+                    assert catalog(app) == catalog(other) == {"double"}
+                    call(other_grants, "PUT", ["navigate", "refresh"])
+                    assert "double" in catalog(app)
+                    assert "double" not in catalog(other)
+                    assert {"navigate", "refresh"} <= catalog(other)
+                    print(
+                        "PASS: Panelion grants independent of Node-RED source pinning across two apps",
+                        flush=True,
+                    )
                     event["sourceRestricted"] = False
                     deploy(exported_nodes)
                     alice = service.login("alice")["access_token"]

@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 import com.cloume.maps.flexibleKanban.dao.*;
 import com.cloume.maps.flexibleKanban.model.*;
 import com.cloume.maps.flexibleKanban.model.client.*;
+import com.cloume.maps.flexibleKanban.security.access.AppAccess;
 import com.cloume.maps.flexibleKanban.service.Impl.AppServiceImpl;
 
 import org.junit.jupiter.api.Test;
@@ -19,6 +20,10 @@ class PublishedBindingSnapshotTest {
     @Test
     void publicationCopiesExecutionConfigurationAndPageAncestryWithoutSharingDraftState() {
         AppServiceImpl service = new AppServiceImpl();
+        AppAccess access = mock(AppAccess.class);
+        when(access.handlerScope("app"))
+                .thenReturn(new AppAccess.HandlerScope(false, java.util.Set.of("double-quantity")));
+        ReflectionTestUtils.setField(service, "appAccess", access);
         AppRepository apps = mock(AppRepository.class);
         AppClientRepository publishedApps = mock(AppClientRepository.class);
         PageRepository pages = mock(PageRepository.class);

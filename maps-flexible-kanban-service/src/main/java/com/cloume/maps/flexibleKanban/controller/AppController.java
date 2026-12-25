@@ -41,6 +41,9 @@ public class AppController {
     private IAppService appService;
 
     @Autowired
+    private com.cloume.maps.flexibleKanban.security.access.AppAccess access;
+
+    @Autowired
     private com.cloume.maps.flexibleKanban.dao.PageRouteClientRepository publishedRoutes;
 
     @Autowired
@@ -169,9 +172,10 @@ public class AppController {
                                           @RequestParam(defaultValue = "10") int size,
                                           @RequestParam(defaultValue = "0") int page) {
         if (published) {
+            var scope = access.handlerScope(appId);
             java.util.List<com.alibaba.fastjson.JSONObject> rows = new java.util.ArrayList<>();
             for (com.cloume.maps.flexibleKanban.model.client.PageRouteClient route : publishedRoutes.findAllByAppIdAndFromPageId(appId, pageId)) {
-                if (Boolean.TRUE.equals(route.getIsRemoved())) continue;
+                if (Boolean.TRUE.equals(route.getIsRemoved()) || !scope.allows(route.getHandler())) continue;
                 if (widgetId != null && !widgetId.isEmpty() && !widgetId.equals(route.getWidgetId())) continue;
                 if (eventName != null && !eventName.isEmpty() && !eventName.equals(route.getEventName())) continue;
                 com.alibaba.fastjson.JSONObject value = new com.alibaba.fastjson.JSONObject();
@@ -211,6 +215,7 @@ public class AppController {
     @ApiOperation(value = "编辑路由事件")
     public RestResponse<?> createdPageRoute(@ApiParam("页面参数") @RequestBody PageRoute body) {
         log.info("编辑路由页面参数：" + body);
+        access.handlerScope(body.getTarget().getString("appId")).require(body.getHandler());
         PageRoute pageRoute = pageService.createdPageRoute(body);
         //修改了page后App的新版本状态改为true
         App app = appService.find(pageRoute.getAppId());
