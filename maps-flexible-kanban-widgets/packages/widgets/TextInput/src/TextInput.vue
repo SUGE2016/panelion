@@ -47,20 +47,21 @@ export default {
     placeholder: { type: String, default: "" },
   },
   data() {
-    return { value: "", configPlaceholder: "", configHidden: false, configIdle: true };
+    return { value: "", configPlaceholder: "", configHidden: false, configIdle: true, submitKey: "Enter" };
   },
   computed: {
     isDisabled() { return isTrue(this.widgetstate); },
     hideField() {
-      return !this.widgetstate && this.configHidden;
+      return !this.isDisabled && this.configHidden;
     },
     wantIdle() {
-      return !this.widgetstate && this.configIdle;
+      return !this.isDisabled && this.configIdle;
     },
     placeholderText() {
       const fromConfig = this.configPlaceholder && String(this.configPlaceholder).trim();
       const fromProp = this.placeholder && String(this.placeholder).trim();
-      return fromConfig || fromProp || "输入后回车";
+      const hint = { Enter: "输入后回车", Tab: "输入后按 Tab", Either: "输入后按回车或 Tab" };
+      return fromConfig || fromProp || hint[this.submitKey];
     },
   },
   created() {
@@ -85,21 +86,32 @@ export default {
       const saved = next && typeof next === "object" ? Object.assign({}, next, next.config || {}) : readConfig(this.id);
       this.configPlaceholder = saved.placeholder != null ? String(saved.placeholder) : "";
       this.configHidden = isTrue(saved.hidden);
+      this.submitKey = ["Tab", "Either"].includes(saved.submitKey) ? saved.submitKey : "Enter";
       this.configIdle = saved.idleCapture == null ? true : !isFalse(saved.idleCapture);
     },
     bindIdle() {
       this.unbindIdle();
       if (!this.wantIdle || typeof window === "undefined") return;
-      if (window.__kbIdleTextInput && window.__kbIdleTextInput !== this) return;
+      // Separately bundled widget instances share a single ordered list per window.
+      const inputs = window.__kbIdleInputs || (window.__kbIdleInputs = new Set());
+      inputs.add(this);
+      this._idleBound = true;
+      if (!window.__kbIdleTextInput) this.takeIdle();
+    },
+    takeIdle() {
       window.__kbIdleTextInput = this;
       window.addEventListener("keydown", this._onIdleKey, true);
-      this._idleBound = true;
     },
     unbindIdle() {
-      if (!this._idleBound || typeof window === "undefined") return;
-      window.removeEventListener("keydown", this._onIdleKey, true);
+      if (!this._idleBound) return;
       this._idleBound = false;
-      if (window.__kbIdleTextInput === this) window.__kbIdleTextInput = null;
+      const inputs = window.__kbIdleInputs;
+      inputs.delete(this);
+      if (window.__kbIdleTextInput !== this) return;
+      window.removeEventListener("keydown", this._onIdleKey, true);
+      window.__kbIdleTextInput = null;
+      const next = inputs.values().next().value;
+      if (next) next.takeIdle();
     },
     focusField() {
       const el = this.$refs.field;
@@ -112,16 +124,22 @@ export default {
       const api = host();
       if (api.setValue) api.setValue(this.id, raw);
     },
+    matchesSubmit(event) {
+      if (!event || event.isComposing || event.repeat || event.defaultPrevented ||
+          event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return false;
+      if (event.key === "Tab") return this.submitKey === "Tab" || this.submitKey === "Either";
+      return this.submitKey !== "Tab" && isEnter(event);
+    },
     onKeydown(event) {
-      if (!event || !isEnter(event)) return;
+      if (!this.matchesSubmit(event) || !String(this.value || "").trim() || this._fresh) return;
       event.preventDefault();
       this.submit();
     },
     onIdleKey(event) {
-      if (!this.wantIdle || !event || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (!this.wantIdle || !event || event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
       if (isEditableTarget(event)) return;
-      if (isEnter(event)) {
-        if (!String(this.value || "").trim()) return;
+      if (this.matchesSubmit(event)) {
+        if (!String(this.value || "").trim() || this._fresh) return;
         event.preventDefault();
         this.submit();
         return;
@@ -135,7 +153,7 @@ export default {
       if (api.setValue) api.setValue(this.id, this.value);
     },
     submit() {
-      if (this.widgetstate) return;
+      if (this.isDisabled) return;
       const value = String(this.value || "").trim();
       if (!value) return;
       const api = host();
