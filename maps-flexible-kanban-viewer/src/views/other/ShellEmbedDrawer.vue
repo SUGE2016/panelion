@@ -6,6 +6,9 @@
         <el-form-item :label="$t('settingsEmbedName')" required>
           <el-input clearable v-model.trim="form.name" :placeholder="$t('settingsEmbedNamePlaceholder')"></el-input>
         </el-form-item>
+        <el-form-item :label="$t('embedAppId')" :required="controlled">
+          <el-input clearable v-model.trim="form.appId"></el-input>
+        </el-form-item>
         <el-form-item :label="$t('pageEmbedSrc')" required>
           <el-input clearable v-model.trim="form.embed.src" :placeholder="$t('pageEmbedSrcPlaceholder')"></el-input>
         </el-form-item>
@@ -80,6 +83,7 @@ import { normalizeEmbed } from "../../util/pageEmbed";
 
 export default {
   name: "ShellEmbedDrawer",
+  props: { controlled: Boolean, saving: Boolean },
   data() {
     return {
       open: false,
@@ -126,6 +130,11 @@ export default {
       this.form.embed.params.splice(index, 1);
     },
     ok() {
+      if (this.saving) return;
+      if (this.controlled && !this.form.appId) {
+        this.$message.warning(this.$t("embedAppId"));
+        return;
+      }
       if (!this.form.name) {
         this.$message.warning(this.$t("settingsEmbedNameRequired"));
         return;
@@ -138,7 +147,6 @@ export default {
       this.$emit("save", Object.assign({}, this.form, {
         embed: Object.assign({}, this.form.embed, { params: this.form.embed.params.slice() }),
       }));
-      this.close();
     },
   },
 };

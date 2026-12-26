@@ -47,7 +47,7 @@ export default {
     },
   },
   menu: {
-    FlexibleKanban: '柔性看板',
+    FlexibleKanban: 'Panelion',
     WidgetManagement: '元件管理',
     WidgetGroup: '元件组管理',
     Setting: '系统设置',

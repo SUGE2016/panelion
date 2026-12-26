@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 public class KanbanAuthSsoProperties {
 
     private boolean enabled = false;
+    private String providerName = "";
 
     /** When true and SSO is on, POST /auth/login is rejected. */
     private boolean disableLocalLogin = false;

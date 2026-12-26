@@ -10,7 +10,7 @@ import secrets
 import time
 from pathlib import Path
 from typing import Dict, List, Optional
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, urlencode
 
 import jwt
 from fastapi import FastAPI, Form, HTTPException, Request
@@ -44,10 +44,15 @@ def _app_version() -> str:
     return f"v{ver}.{build}"
 
 
+PANELION_LOGIN = Path(ROOT, "templates", "panelion.html").read_text(encoding="utf-8")
+
+
 def _login_page(err: str, nxt: str, status: int = 200) -> HTMLResponse:
     safe = nxt.replace("&", "&amp;").replace('"', "&quot;")
+    client = parse_qs(nxt).get("client_id", [""])[0]
+    template = PANELION_LOGIN if client == "kanban" and client in CLIENTS else LOGIN_HTML
     return HTMLResponse(
-        LOGIN_HTML.replace("__ERR__", err)
+        template.replace("__ERR__", err)
         .replace("__NEXT__", safe)
         .replace("__VERSION__", _app_version()),
         status_code=status,

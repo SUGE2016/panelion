@@ -1,6 +1,7 @@
 export function productTitle() {
   const cfg = typeof window !== "undefined" ? window._config : null;
-  return (cfg && (cfg.title || cfg.logoTitle)) || "柔性看板";
+  const title = String((cfg && cfg.title) || "").trim();
+  return !title || ["Flexible Kanban", "柔性看板"].includes(title) ? "Panelion" : title;
 }
 
 export function routeDocumentTitle(route) {
