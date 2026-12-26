@@ -182,11 +182,12 @@ def main():
             },
         )
         call("/api/access/apps/" + app["id"] + "/handler-grants", "PUT", ["double"])
+        handler_id = call("/api/access/apps/" + app["id"] + "/handlers")[0]["id"]
         binding = call(
             "/app/event",
             "POST",
             {
-                "handler": "double",
+                "handler": handler_id,
                 "eventName": "calculate",
                 "enabled": True,
                 "target": {"appId": app["id"], "pageId": page["id"], "widgetId": placed["id"]},
@@ -485,7 +486,7 @@ def main():
                             "POST",
                             {
                                 "id": binding["id"],
-                                "handler": "double",
+                                "handler": handler_id,
                                 "eventName": "calculate",
                                 "enabled": True,
                                 "target": {

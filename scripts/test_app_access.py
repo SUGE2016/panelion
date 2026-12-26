@@ -187,7 +187,7 @@ def check_handlers(call, a, b, page, editor, other):
             editor,
         )["id"]
 
-    source = place("Input", slot, {"emits": [{"name": "click"}]})
+    source = place("Input", slot, {"emits": [{"name": "click"}, {"name": "reload"}]})
     target = place("Scale", bg, {"listens": [{"name": "run", "handlerId": "convert"}]})
     route = {
         "eventName": "click",
@@ -196,6 +196,9 @@ def check_handlers(call, a, b, page, editor, other):
     }
     for denied in ["alternate", "navigate"]:
         call("/app/event", "POST", dict(route, handler=denied), editor, 403)
+    catalog = call("/api/access/apps/" + a + "/handlers", token=editor)
+    refresh = next(h["id"] for h in catalog if h["name"] == "refresh")
+    call("/app/event", "POST", dict(route, eventName="reload", handler=refresh), editor)
     call("/app/event", "POST", dict(route, handler="double"), editor)
     update = {
         "widgetId": target,
@@ -207,6 +210,9 @@ def check_handlers(call, a, b, page, editor, other):
     }
     call("/widgets", "PUT", update, editor)
     call("/app/publishApp", "POST", {"id": a}, editor)
+
+    published = call("/app/event?published=true&appId=" + a + "&pageId=" + page, token=editor)
+    assert any(h["handlerId"] == refresh and h["handler"] == "refresh" for h in published)
 
     def receiver():
         return next(c for p in panels(1) for c in p["components"] if c["id"] == target)

@@ -9,6 +9,11 @@ from service_fixture import ServiceFixture, free_port
 
 def main():
     captured = []
+    tab = {"id": "double", "type": "tab", "label": "Double"}
+    handler_id = "bd8ededa-312b-48d3-9895-bbf526096220"
+    tab["info"] = json.dumps({"kanban": {"namespace": "math", "handlerId": handler_id}})
+    flows = [tab]
+    manifests = []
     deployed = ["sha256:" + "a" * 64]
     reject_dispatch = [False]
     redirect_manifest = [False]
@@ -16,6 +21,12 @@ def main():
 
     class Engine(BaseHTTPRequestHandler):
         def do_GET(self):
+            if self.path == "/flows":
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(json.dumps(flows).encode())
+                return
+            manifests.append(self.path)
             if self.path == "/redirected":
                 leaked.append(True)
             if redirect_manifest[0] and self.path != "/redirected":
@@ -48,6 +59,8 @@ def main():
         with ServiceFixture(
             {
                 "KANBAN_ACCESS_MODE": "controlled",
+                "KANBAN_WORKFLOW_TYPE": "nodered",
+                "KANBAN_WORKFLOW_BASE_URL": f"http://127.0.0.1:{engine.server_port}",
                 "KANBAN_WORKFLOW_START_URL": f"http://127.0.0.1:{engine.server_port}/execute",
                 "KANBAN_WORKFLOW_TOKEN": "test-engine-ingress",
             }
@@ -109,12 +122,18 @@ def main():
                         "data": {},
                     },
                 )
-                call("/api/access/apps/" + app["id"] + "/handler-grants", "PUT", ["double"])
+                ref = "double" if index else handler_id
+                access = "/api/access/apps/" + app["id"]
+                call(access + "/handler-grants", "PUT", [ref])
+                descriptor = call(access + "/handlers")[0]
+                assert (
+                    descriptor["id"] == handler_id and descriptor["qualifiedName"] == "math.double"
+                )
                 binding = call(
                     "/app/event",
                     "POST",
                     {
-                        "handler": "double",
+                        "handler": ref,
                         "eventName": "calculate",
                         "enabled": True,
                         "target": {
@@ -223,7 +242,7 @@ def main():
                 403,
             )
 
-            def start(user, sub, binding=0, request="one", quantity=7):
+            def start(user, sub, binding=0, request="one", quantity=7, status=202):
                 return call(
                     base + "/requests",
                     "POST",
@@ -234,7 +253,7 @@ def main():
                         "data": {"quantity": quantity},
                     },
                     user,
-                    202,
+                    status,
                 )
 
             call("/api/access/apps/" + apps[0]["id"] + "/grants/alice", "PUT", ["read"])
@@ -252,6 +271,18 @@ def main():
             )
             assert not captured
             call("/api/access/apps/" + apps[0]["id"] + "/grants/alice", "PUT", ["read", "execute"])
+            targets = base + "/targets?appId=" + apps[0]["id"] + "&pageId=" + pages[0]["id"]
+            published = call(targets)
+            for entries, status in (([], 404), ([tab, tab], 409)):
+                flows[:] = entries
+                call("/app/publishApp", "POST", {"id": apps[0]["id"]}, status=status)
+                start(alice, a, status=status)
+                assert not manifests and not captured
+            flows[:] = [tab]
+            assert call(targets) == published
+            assert published["items"][0]["handler"] == "double"
+            assert published["items"][0]["handlerId"] == handler_id
+            print("PASS: missing or duplicate handlers preserve release and prevent dispatch")
             for invalid in ({}, {"quantity": "7"}, {"quantity": 0}, {"quantity": 7, "extra": 1}):
                 call(
                     base + "/requests",
@@ -317,9 +348,25 @@ def main():
                 "PASS: manifest redirects rejected; deploy race and duplicate rejected request stay rejected",
                 flush=True,
             )
+            other = {"id": "other", "type": "tab", "namespace": "vision", "handlerName": "double"}
+            flows.append(other)
+            grant_path = "/api/access/apps/" + apps[1]["id"] + "/handler-grants"
+            assert not call("/api/access/apps/" + apps[1]["id"] + "/handlers")
+            start(bob, b, binding=1, status=409)
+            call(grant_path, "PUT", ["math.double", "vision.double"])
+            options = call("/api/access/apps/" + apps[1]["id"] + "/handlers")
+            assert {h["qualifiedName"] for h in options} == {"math.double", "vision.double"}
+            assert len({h["id"] for h in options}) == 2
+            assert all("double" not in h["aliases"] for h in options)
+            call("/app/publishApp", "POST", {"id": apps[1]["id"]}, status=409)
+            print("PASS: two namespaces coexist, ambiguous legacy grants and bindings fail closed")
             first = start(alice, a)
+            assert captured[0]["handler"] == "double"
+            call(grant_path, "PUT", ["double"])
             assert "callbackKey" not in json.dumps(first)
+            flows.clear()
             assert start(alice, a)["executionId"] == first["executionId"] and len(captured) == 1
+            flows.append(tab)
             call(
                 base + "/requests",
                 "POST",

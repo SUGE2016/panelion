@@ -36,7 +36,9 @@ Panelion 按应用 ID 和处理器 ID 授权。用户权限决定谁可以编辑
 
 **受控模式升级**须先在隔离副本盘点已有绑定并准备每个应用的清单，切换后在开放访问前写入并验证。未配置清单的应用没有可用处理器。应用包不携带部署环境的授权。
 
-- 注册处理器沿用 `name` 作为逻辑 ID。元件在目录的 `listens` 声明中填写稳定 ID，例如 `{"name":"run","handlerId":"double"}`。旧声明临时使用元件目录 ID 加点号和端口名，迁移时显式指定逻辑 ID。实例数据不能覆盖目录中的声明。
+- 注册处理器用 UUID `id` 绑定和授权。`qualifiedName` 为 `namespace.name`，同名可跨域共存。UUID 或完整名称重复时拒绝注册。旧绑定和授权可继续使用唯一别名。重名时，管理员按 UUID 重新授权，编辑者按完整名称重新选择后发布。
+- 外部目录可在 `kanban` 元数据声明 `{"handlerId":"bd8ededa-312b-48d3-9895-bbf526096220","namespace":"math","handlerName":"double"}`。执行端仍接收自己的目标标识。内置处理器默认域为 `platform`，其他默认为 `default`。未提供 UUID 时按完整名称派生，改名、换域或替换实现前应显式保留原 UUID。
+- 元件在目录的 `listens` 声明中填写稳定 ID，例如 `{"name":"run","handlerId":"double"}`。旧声明临时使用元件目录 ID 加点号和端口名，迁移时显式指定逻辑 ID。实例数据不能覆盖目录中的声明。
 - Creator 读取 `GET /api/access/apps/{appId}/handlers` 和当前页面的 `inputHandlerIds`，按授权展示候选处理器。读取应用目录需同时具备 read 和 edit。全局 `GET /handlers` 保留给管理员。
 - 保存绑定与发布时校验授权。撤权后拒绝新的服务端执行和后续回调。已入库的历史结果仍按原读取权限和订阅归属检查。浏览器本地绑定在下一次读取发布页面时更新。
 
@@ -47,7 +49,7 @@ Panelion 按应用 ID 和处理器 ID 授权。用户权限决定谁可以编辑
 ```json
 {
   "eventName": "calculate",
-  "handler": "node-red-flow-tab-id",
+  "handler": "bd8ededa-312b-48d3-9895-bbf526096220",
   "enabled": true,
   "target": {"appId": "app-id", "pageId": "page-id", "widgetId": "widget-instance-id"},
   "data": {

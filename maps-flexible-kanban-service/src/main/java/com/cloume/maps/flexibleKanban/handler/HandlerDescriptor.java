@@ -2,12 +2,18 @@ package com.cloume.maps.flexibleKanban.handler;
 
 import com.alibaba.fastjson.JSONObject;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 
 public class HandlerDescriptor {
 
+    private String id;
+    private String namespace;
+    private String target;
+    private List<String> aliases;
     private String name;
     private String title;
     private String source;
@@ -42,6 +48,10 @@ public class HandlerDescriptor {
         }
         String title = item.getString("title");
         HandlerDescriptor d = workflow(name, title == null || title.isEmpty() ? name : title);
+        d.target = name;
+        if (item.getString("handlerName") != null) d.name = item.getString("handlerName");
+        d.namespace = item.getString("namespace");
+        d.setId(item.getString("handlerId"));
         d.args = namesOf(item.get("args"));
         d.inputs = namesOf(item.get("inputs"));
         d.outputs = namesOf(item.get("outputs"));
@@ -72,6 +82,42 @@ public class HandlerDescriptor {
             return ((JSONObject) item).getString("name");
         }
         return String.valueOf(item).trim();
+    }
+
+    public String getId() {
+        if (id != null) return id;
+        // Old descriptors have no persistent ID. Keep their identity across restarts and adapters.
+        return UUID.nameUUIDFromBytes(("panelion.handler:" + getQualifiedName())
+                .getBytes(StandardCharsets.UTF_8)).toString();
+    }
+
+    public void setId(String id) {
+        this.id = id == null ? null : id.toLowerCase(java.util.Locale.ROOT);
+    }
+
+    public String getNamespace() {
+        if (namespace != null) return namespace;
+        return "platform".equals(source) ? "platform" : "default";
+    }
+
+    public void setNamespace(String namespace) {
+        this.namespace = namespace;
+    }
+
+    public String getQualifiedName() {
+        return getNamespace() + "." + name;
+    }
+
+    public List<String> getAliases() {
+        return aliases;
+    }
+
+    void aliases(List<String> aliases) {
+        this.aliases = aliases;
+    }
+
+    public String executionTarget() {
+        return target == null ? name : target;
     }
 
     public String getName() {

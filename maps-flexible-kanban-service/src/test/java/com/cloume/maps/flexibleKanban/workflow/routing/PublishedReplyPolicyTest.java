@@ -44,14 +44,13 @@ class PublishedReplyPolicyTest {
 
     @Test
     void requiresPublishedBindingSessionAndExecuteGrantTogether() {
-        when(resources.publishedBinding(actor, source, "binding", "binding-v1"))
-                .thenReturn(binding);
+        when(resources.publishedBinding(context)).thenReturn(binding);
         assertFalse(policy.canExecute(context));
         when(resources.active(actor, subscription)).thenReturn(true);
         assertFalse(policy.canExecute(context));
         when(resources.allowed(actor, source, "execute")).thenReturn(true);
         assertTrue(policy.canExecute(context));
-        when(resources.publishedBinding(actor, source, "binding", "binding-v1")).thenReturn(null);
+        when(resources.publishedBinding(context)).thenReturn(null);
         assertFalse(policy.canExecute(context));
     }
 
@@ -68,8 +67,7 @@ class PublishedReplyPolicyTest {
                     new PublishedReplyPolicy.Binding(
                             "binding", "calculate", "binding-v1", source, Map.of("done", source))
                 }) {
-            when(resources.publishedBinding(actor, source, "binding", "binding-v1"))
-                    .thenReturn(wrong);
+            when(resources.publishedBinding(context)).thenReturn(wrong);
             assertFalse(policy.canExecute(context));
             assertFalse(policy.validateOutput(context, "done", "{}"));
         }
@@ -93,8 +91,7 @@ class PublishedReplyPolicyTest {
 
     @Test
     void validatesOnlyDeclaredOutputsAgainstThePublishedSchema() {
-        when(resources.publishedBinding(actor, source, "binding", "binding-v1"))
-                .thenReturn(binding);
+        when(resources.publishedBinding(context)).thenReturn(binding);
         assertFalse(policy.validateOutput(context, "done", "{}"));
         when(resources.validOutput(binding, "done", "{}")).thenReturn(true);
         assertTrue(policy.validateOutput(context, "done", "{}"));
