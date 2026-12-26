@@ -123,7 +123,7 @@ def main():
                         "data": {},
                     },
                 )
-                call("/api/access/apps/" + app["id"] + "/handler-grants", "PUT", ["double"])
+                call("/api/v1/access/apps/" + app["id"] + "/handler-grants", "PUT", ["double"])
                 binding = call(
                     "/app/event",
                     "POST",
@@ -437,7 +437,7 @@ def main():
             assert callback(0)[0] == 200
             assert len(history(alice, a, first["executionId"])) == 1
             assert callback(0, sequence=2)[0] == 409
-            grants = "/api/access/apps/" + apps[0]["id"] + "/handler-grants"
+            grants = "/api/v1/access/apps/" + apps[0]["id"] + "/handler-grants"
             call(grants, "PUT", [])
             call(
                 base + "/requests",

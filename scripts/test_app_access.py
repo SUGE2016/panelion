@@ -123,9 +123,9 @@ def run(mode, catalog_url=""):
             call(grant, "PUT", [])
             assert call(menus, token=alice) == []
         endpoint = "/api/access/apps/" + a + "/editor"
-        handlers = "/api/access/apps/" + a + "/handlers"
+        handlers = "/api/v1/access/apps/" + a + "/handlers"
         call(handlers, token="", status=401)
-        grants = "/api/access/apps/" + a + "/handler-grants"
+        grants = "/api/v1/access/apps/" + a + "/handler-grants"
         if mode == "controlled":
             assert call(handlers) == []
             call(grants, "PUT", ["navigate", "refresh"])
@@ -171,7 +171,7 @@ def run(mode, catalog_url=""):
         call(grants, "PUT", [" "], status=400)
         assert call(grants) == ["navigate"]
         call("/handlers", token=alice, status=403)
-        call("/api/access/apps/" + b + "/handlers", token=alice, status=403)
+        call("/api/v1/access/apps/" + b + "/handlers", token=alice, status=403)
         call("/api/access/apps/" + b + "/editor", token=alice, status=403)
         call("/app/package?appId=" + a, token=alice, status=403)
         changed = dict(pages[0], title="Edited")
@@ -214,12 +214,12 @@ def run(mode, catalog_url=""):
 
 
 def check_handlers(call, a, b, page, editor, other):
-    grants = "/api/access/apps/" + a + "/handler-grants"
+    grants = "/api/v1/access/apps/" + a + "/handler-grants"
     call(grants, "PUT", ["double", "convert", "refresh"])
-    call("/api/access/apps/" + b + "/handler-grants", "PUT", ["alternate", "navigate"])
+    call("/api/v1/access/apps/" + b + "/handler-grants", "PUT", ["alternate", "navigate"])
 
     def names(app, token):
-        return {h["name"] for h in call("/api/access/apps/" + app + "/handlers", token=token)}
+        return {h["name"] for h in call("/api/v1/access/apps/" + app + "/handlers", token=token)}
 
     assert names(a, editor) == {"double", "refresh"}
     assert names(b, other) == {"alternate", "navigate"}

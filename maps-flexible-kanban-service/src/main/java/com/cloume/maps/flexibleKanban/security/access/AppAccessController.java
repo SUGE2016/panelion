@@ -8,7 +8,6 @@ import org.springframework.web.bind.annotation.*;
 import java.util.*;
 
 @RestController
-@RequestMapping("/api/access")
 public class AppAccessController {
     private final AppAccess access;
     private final com.cloume.maps.flexibleKanban.dao.AppRepository apps;
@@ -42,25 +41,25 @@ public class AppAccessController {
                     org.springframework.http.HttpStatus.NOT_FOUND);
     }
 
-    @GetMapping("/apps/{appId}/handlers")
+    @GetMapping("/api/v1/access/apps/{appId}/handlers")
     public RestResponse<?> handlers(@PathVariable String appId) {
         requireEditor(appId);
         return RestResponse.good(handlers.listForApp(appId));
     }
 
-    @GetMapping("/apps/{appId}/handler-grants")
+    @GetMapping("/api/v1/access/apps/{appId}/handler-grants")
     public Set<String> handlerGrants(@PathVariable String appId) {
         return access.handlerGrants(appId);
     }
 
-    @PutMapping("/apps/{appId}/handler-grants")
+    @PutMapping("/api/v1/access/apps/{appId}/handler-grants")
     public Map<String, Boolean> replaceHandlerGrants(
             @PathVariable String appId, @RequestBody Set<String> ids) {
         access.replaceHandlerGrants(appId, ids);
         return Map.of("updated", true);
     }
 
-    @GetMapping("/apps/{appId}/editor")
+    @GetMapping("/api/access/apps/{appId}/editor")
     public Map<String, Object> editor(@PathVariable String appId) {
         requireEditor(appId);
         if (editorUrl.isBlank()) return Map.of("enabled", false);
@@ -81,17 +80,17 @@ public class AppAccessController {
         }
     }
 
-    @GetMapping("/mode")
+    @GetMapping("/api/access/mode")
     public Map<String, String> mode() {
         return Map.of("mode", access.controlled() ? "controlled" : "shared");
     }
 
-    @GetMapping("/apps/{appId}/grants")
+    @GetMapping("/api/access/apps/{appId}/grants")
     public List<Map<String, Object>> grants(@PathVariable String appId) {
         return access.grants(appId);
     }
 
-    @PutMapping("/apps/{appId}/grants/{subject}")
+    @PutMapping("/api/access/apps/{appId}/grants/{subject}")
     public Map<String, Boolean> replace(
             @PathVariable String appId,
             @PathVariable String subject,
