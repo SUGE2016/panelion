@@ -43,16 +43,17 @@
       </div>
     </section>
 
-    <section class="card">
+    <section class="card" v-if="manageEmbeds">
       <h2>{{ $t("settingsEmbeds") }}</h2>
       <p class="hint">{{ $t("settingsEmbedsHint") }}</p>
       <div class="row embed-row" v-for="item in embeds" :key="item.id">
         <div class="embed-meta">
-          <span class="label">{{ item.name }}</span>
+          <span class="label">{{ item.name }} {{ item.blocked ? $t("embedBlocked") : "" }}</span>
           <span class="embed-src" :title="item.embed && item.embed.src">{{ item.embed && item.embed.src }}</span>
         </div>
         <div class="embed-actions">
           <el-switch
+            :disabled="item.blocked || saving"
             v-model="item.visible"
             active-color="#183560"
             inactive-color="#c0c4cc"
@@ -63,15 +64,19 @@
         </div>
       </div>
       <button type="button" class="add-btn" @click="addEmbed">+ {{ $t("settingsEmbedNew") }}</button>
+      <div v-for="(item, i) in legacy" :key="'legacy-' + i" class="row">
+        <span>{{ item.name }}</span>
+        <button type="button" class="text-btn" @click="editEmbed({ ...item, id: '' })">{{ $t("embedImport") }}</button>
+      </div>
     </section>
 
-    <ShellEmbedDrawer ref="embedDrawer" @save="saveEmbed" />
+    <ShellEmbedDrawer :controlled="controlled" :saving="saving" ref="embedDrawer" @save="saveEmbed" />
   </div>
 </template>
 
 <script>
 import { readCreateMenus, writeCreateMenus } from "../../util/createMenus";
-import { readShellEmbeds, removeShellEmbed, upsertShellEmbed } from "../../util/shellEmbeds";
+import { readLegacyShellEmbeds } from "../../util/shellEmbeds";
 import { isAutoLoginOn, setAutoLogin, saveKanbanAuth } from "../../util/autoLogin";
 import ShellEmbedDrawer from "./ShellEmbedDrawer.vue";
 
@@ -89,21 +94,26 @@ export default {
       autoLogin: isAutoLoginOn(),
       flags: readCreateMenus(),
       createNames: ["appEditor", "theme"],
-      embeds: readShellEmbeds(),
+      embeds: [],
+      legacy: [],
+      manageEmbeds: false,
+      controlled: false,
+      saving: false,
     };
   },
   methods: {
-    refreshEmbeds(resetId) {
-      this.embeds = readShellEmbeds();
-      if (this.applyShellEmbeds) this.applyShellEmbeds(resetId);
+    async refreshEmbeds() {
+      const res = await this.$api.getShellEmbeds(false);
+      this.embeds = res.result || [];
+      this.legacy = readLegacyShellEmbeds().filter(old =>
+        !this.embeds.some(row => row.name === old.name && row.embed.src === old.embed.src));
     },
     onFlag() {
       writeCreateMenus(this.flags);
       if (this.applyCreateMenus) this.applyCreateMenus();
     },
     onEmbedVisible(item) {
-      upsertShellEmbed(item);
-      this.refreshEmbeds();
+      this.saveEmbed(item, true);
     },
     addEmbed() {
       this.$refs.embedDrawer.show();
@@ -111,17 +121,29 @@ export default {
     editEmbed(item) {
       this.$refs.embedDrawer.show(item);
     },
-    saveEmbed(item) {
-      const saved = upsertShellEmbed(item);
-      this.refreshEmbeds(saved.id);
+    async saveEmbed(item, toggle = false, remove = false) {
+      if (this.saving) return;
+      this.saving = true;
+      try {
+        const res = remove ? await this.$api.deleteShellEmbed(item.id) : await this.$api.saveShellEmbed(item);
+        if (res.code !== 0) throw new Error();
+        if (!remove && !toggle) this.$refs.embedDrawer.close();
+        if (this.applyShellEmbeds) this.applyShellEmbeds(item.id);
+      } catch (e) {
+        if (toggle) item.visible = !item.visible;
+        this.$message.error(this.$t("embedSaveError"));
+        return;
+      } finally {
+        this.saving = false;
+      }
+      await this.refreshEmbeds().catch(() => { this.embeds = []; });
     },
     removeEmbed(item) {
       this.$confirm(this.$t("settingsEmbedDeleteConfirm", { name: item.name }), this.$t("settingsEmbedDelete"), {
         confirmButtonText: this.$t("confirm"),
         cancelButtonText: this.$t("cancel"),
       }).then(() => {
-        removeShellEmbed(item.id);
-        this.refreshEmbeds(item.id);
+        this.saveEmbed(item, false, true);
       }).catch(() => {});
     },
     onAutoLogin(on) {
@@ -139,6 +161,9 @@ export default {
     var self = this;
     this.$api.getNav().then(function (res) {
       var body = res && res.result;
+      self.manageEmbeds = !!(body && body.manageEmbeds);
+      self.controlled = !!(body && body.controlled);
+      if (self.manageEmbeds) self.refreshEmbeds().catch(() => { self.embeds = []; });
       var creator = body && body.creator;
       var manager = body && body.manager;
       self.creatorOn = !!(creator && creator.enabled && creator.base);

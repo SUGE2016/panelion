@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import {ref,computed} from 'vue'
+import '../../../../static/panelion.css'
+import panelionIcon from '../../../../static/panelion.png'
 import {tr,language} from '../../shared/i18n'
 import LoginFlowCanvas from './LoginFlowCanvas.vue'
 import DisplayPreferences from '../../shared/ui/DisplayPreferences.vue'
@@ -12,7 +14,24 @@ const error=computed(()=>context.error==='LOGIN_THROTTLED'?tr('登录尝试过�
 const text=(zh:string,en:string)=>language.value==='en'?en:zh
 </script>
 <template>
-<div id="login"><LoginFlowCanvas/><div class="brand"><div class="brand-copy"><div class="brand-zh">hqit IdP</div><div class="brand-en">{{text('统一身份服务','Unified identity service')}}</div></div></div>
+<main v-if="context.panelion" class="panelion-login">
+  <form class="auth-card" method="post" action="/login" @submit="busy=true">
+    <div class="auth-brand"><img :src="panelionIcon" alt="">Panelion</div>
+    <h1>{{text('统一登录','Single sign-on')}}</h1>
+    <div role="alert">{{error}}</div>
+    <input v-for="(value,key) in context.fields" :key="key" type="hidden" :name="String(key)" :value="String(value)"/>
+    <input type="hidden" name="csrf" :value="context.csrf"/>
+    <label class="auth-field">{{tr('用户名')}}
+      <input name="username" autocomplete="username" autofocus :placeholder="tr('请输入用户名')" maxlength="120" required>
+    </label>
+    <label class="auth-field">{{tr('密码')}}
+      <input type="password" name="password" autocomplete="current-password" :placeholder="tr('请输入密码')" maxlength="1024" required>
+    </label>
+    <button class="auth-primary" type="submit" :disabled="busy">{{tr('登录')}}</button>
+    <p class="auth-version">HQIT {{text('统一身份服务','Unified identity service')}}</p>
+  </form>
+</main>
+<div v-else id="login"><LoginFlowCanvas/><div class="brand"><div class="brand-copy"><div class="brand-zh">hqit IdP</div><div class="brand-en">{{text('统一身份服务','Unified identity service')}}</div></div></div>
 <div class="login-body"><div class="body"><div class="body-buttom">
 <div class="title"><h1>{{consent?text('授权应用','Authorize app'):logout?text('退出登录','Sign out'):tr('登录')}}</h1></div><DisplayPreferences/>
 <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon role="alert"/>

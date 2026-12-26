@@ -59,10 +59,31 @@ public class AuthOidcService {
         form.add("grant_type", "authorization_code");
         form.add("code", code);
         form.add("redirect_uri", ssoProperties.getRedirectUri());
-        form.add("client_id", ssoProperties.getClientId());
         form.add("code_verifier", verifier);
-        if (StringUtils.hasText(ssoProperties.getClientSecret())) {
-            form.add("client_secret", ssoProperties.getClientSecret());
+        String id = ssoProperties.getClientId();
+        String secret = ssoProperties.getClientSecret();
+        String method = ssoProperties.getClientAuthMethod();
+        if ("auto".equals(method)) {
+            Object supported = discoveryCache.get(internalIssuer()).get("token_endpoint_auth_methods_supported");
+            if (!StringUtils.hasText(secret)) method = "none";
+            else if (supported instanceof java.util.List<?> methods
+                    && methods.contains("client_secret_post") && !methods.contains("client_secret_basic")) {
+                method = "client_secret_post";
+            } else method = "client_secret_basic";
+        }
+        if (!"none".equals(method) && !StringUtils.hasText(secret)) {
+            throw new IllegalStateException("Missing OIDC client secret");
+        }
+        switch (method) {
+            case "client_secret_basic" -> headers.setBasicAuth(
+                    java.net.URLEncoder.encode(id, java.nio.charset.StandardCharsets.UTF_8),
+                    java.net.URLEncoder.encode(secret, java.nio.charset.StandardCharsets.UTF_8));
+            case "client_secret_post" -> {
+                form.add("client_id", id);
+                form.add("client_secret", secret);
+            }
+            case "none" -> form.add("client_id", id);
+            default -> throw new IllegalStateException("Unsupported OIDC client authentication method");
         }
         return restTemplate.postForEntity(
                 endpoint,

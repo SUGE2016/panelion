@@ -27,6 +27,25 @@ CLIENTS, origin = client.CLIENTS, client.origin
 
 
 class LoginBoundaryTest(unittest.TestCase):
+    def test_panelion_login_requires_registered_client(self):
+        from unittest.mock import patch
+        from di_identity.interfaces import login_ui
+
+        fields = {"client_id": "kanban", "state": "abc"}
+        with tempfile.TemporaryDirectory() as directory, patch.object(login_ui, "UI_ROOT", Path(directory)):
+            Path(directory, "index.html").write_text("<title>hqit IdP</title><!--IDENTITY_CONTEXT-->")
+            with patch.dict(login_ui.CLIENTS, {}, clear=True):
+                self.assertNotIn(b"Panelion", login_ui.page(fields).body)
+            with patch.dict(login_ui.CLIENTS, {"kanban": {}}):
+                for error in ("", "LOGIN_THROTTLED"):
+                    body = login_ui.page(fields, error=error).body.decode()
+                    self.assertIn("统一登录 · Panelion", body)
+                    self.assertIn('"panelion": true', body)
+                    self.assertIn('"state": "abc"', body)
+                    self.assertIn('"csrf":', body)
+                self.assertNotIn(b"Panelion", login_ui.page({"client_id": "other"}).body)
+                self.assertNotIn(b"Panelion", login_ui.page(fields, mode="logout").body)
+
     def test_unicode_password(self):
         hashed = password_hash("测试-password-123")
         self.assertEqual(hashed, password_hash("测试-password-123", hashed.split(":")[0]))

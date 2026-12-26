@@ -90,3 +90,28 @@ python scripts/test_node_red_plugin.py
 摘要范围为同一运行时的全部节点配置，包含 Function、连线、配置节点、子流程和环境变量配置，排除布局、说明、凭据值及 Event 所选 App 快照。此保守范围也会因其他流程变更而失配。凭据轮换、外部文件/环境变量的实际值、节点依赖代码更新不在配置摘要内，应由部署管理单独控制。它不提供历史流程并存；Node-RED `rev` 仍用于部署并发控制。
 
 旧绑定未设置 workflowRevision 时保留原执行行为；设置后摘要接口不可用返回 503，不放行执行。查询禁止重定向、连接超时 5 秒、读取超时 10 秒、响应上限 4 KiB。新字段不需要数据库迁移，也不引入运行依赖或第三方源码副本。
+
+## Creator 嵌入与登录
+
+服务端配置 `KANBAN_WORKFLOW_EDITOR_URL=https://flows.example/red/`。Creator 通过 `/api/access/apps/{appId}/editor` 获取地址：必须已登录、App 存在且同时具有 read/edit。默认 shared 模式仍保留共享权限。地址仅允许 HTTPS（本机开发允许 loopback HTTP），不接受用户名密码、query 或 fragment。
+
+Node-RED 使用独立来源，启用官方 `adminAuth`；部署权限由 Node-RED 的 `flows.write` 管理。在 `settings.js` 中配置精确 Creator 来源，并使用随插件提供的中间件：
+
+```js
+const creatorOrigins = ['https://creator.example'];
+module.exports = {
+  // 保留现有 adminAuth 配置和其他运行参数。
+  panelionCreatorOrigins: creatorOrigins,
+  httpAdminMiddleware: require('node-red-contrib-panelion/embed-settings')(creatorOrigins)
+};
+```
+
+已有中间件时把该函数加入 `httpAdminMiddleware` 数组；它保留已有 CSP 并追加 frame-ancestors，不移除其他策略。反向代理需同步允许该精确来源，Creator 的 CSP frame-src 需允许编辑器来源。未配置来源、未启用 adminAuth、只读账号都无法完成可编辑嵌入握手。
+
+Creator 事件配置页提供“编排流程”、重新连接及新窗口回退。iframe 只允许 scripts/same-origin/forms，必须与 Creator 跨来源；新窗口使用 noopener/noreferrer。Node-RED 在自身页面登录，Creator 令牌不会进入 iframe URL、消息或 Node-RED。两边登录独立；关闭嵌入不注销 Node-RED 的其他窗口。
+
+postMessage 只接受 hello/ready/context/unauthorized，双方核对精确 origin、source、协议版本、字段集合和随机 nonce；iframe 重载更新 nonce。上下文只显示 App/Page，不调用执行、部署、授权或发布接口。资源发现仍使用编排者个人账号权限。
+
+Creator 每 10 秒复查自身会话及 App 权限，Node-RED 每 5 秒复查编辑权限；请求失败、登出或撤权后关闭嵌入。浏览器限制、网络或 CSP 阻止嵌入时可走新窗口，仍需 Node-RED 自身登录。企业 SSO、用途受限委托后续接入。
+
+同一 Node-RED 运行时的编辑/部署权限覆盖运行时，App 入口授权不划分其中的流程；只向可信编排者开放，跨信任域使用独立运行时。官方配置见 [Node-RED 安全说明](https://nodered.org/docs/user-guide/runtime/securing-node-red)。

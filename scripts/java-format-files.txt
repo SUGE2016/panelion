@@ -23,3 +23,5 @@ maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/workfl
 maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/workflow/routing/WorkflowTargets.java
 maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/workflow/routing/WorkflowSchema.java
 maps-flexible-kanban-service/src/test/java/com/cloume/maps/flexibleKanban/workflow/routing/WorkflowSchemaTest.java
+maps-flexible-kanban-service/src/test/java/com/cloume/maps/flexibleKanban/security/EditorAccessTest.java
+maps-flexible-kanban-service/src/test/java/com/cloume/maps/flexibleKanban/security/JsonParserSecurityTest.java
