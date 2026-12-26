@@ -1,0 +1,55 @@
+.panelion-login {
+  --ink: #183560;
+  --muted: #526984;
+  box-sizing: border-box;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  overflow: auto;
+  padding: 24PX 16PX;
+  color: var(--ink);
+  background: radial-gradient(#cedbea 0.8PX, transparent 1PX) 0 0 / 22PX 22PX, linear-gradient(130deg,#e8f1fc,#f7f9fc 50%,#e2ecf8);
+  font: 15PX/1.5 system-ui, "Microsoft YaHei", sans-serif;
+  text-align: left;
+}
+.panelion-login .auth-card {
+  position: relative;
+  box-sizing: border-box;
+  width: min(100%, 420PX);
+  padding: clamp(24PX,5vw,40PX);
+  border: 1PX solid #dbe4f0;
+  border-radius: 20PX;
+  background: white;
+  box-shadow: 0 18PX 60PX #173a6717, 0 2PX 6PX #173a6709;
+}
+.panelion-login .auth-brand { display:flex; align-items:center; gap:12PX; font-size:25PX; letter-spacing:-0.6PX; font-weight:700; }
+.panelion-login .auth-brand img { box-sizing:border-box; width:46PX; height:46PX; padding:8PX; object-fit:contain; border-radius:12PX; background:#183560; }
+.panelion-login h1 { font-size:20PX; line-height:1.4; font-weight:600; margin:32PX 0 22PX; color:var(--ink); }
+.panelion-login .auth-field { display:block; margin:0 0 18PX; color:#324762; font-size:14PX; font-weight:500; }
+.panelion-login .auth-field input { display:block; box-sizing:border-box; margin:7PX 0 0; padding:0 13PX; background:#fff; color:var(--ink); width:100%; height:46PX; border:1PX solid #c6d3e2; border-radius:9PX; font:400 16PX system-ui; }
+.panelion-login input::placeholder { color:#788ba2; }
+.panelion-login :focus-visible { outline:3PX solid #74a8ed; outline-offset:2PX; }
+.panelion-login button { font:inherit; cursor:pointer; border:0; }
+.panelion-login .auth-primary { display:block; width:100%; margin:22PX 0 0; padding:12PX; border-radius:9PX; color:white; background:var(--ink); font-weight:600; }
+.panelion-login .auth-primary:hover { background:#214d87; }
+.panelion-login .auth-primary:disabled { opacity:0.65; cursor:wait; }
+.panelion-login .auth-link { color:#225795; background:none; padding:6PX 0; font-size:14PX; }
+.panelion-login .auth-row { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6PX; margin-top:16PX; color:var(--muted); font-size:14PX; }
+.panelion-login .auth-note { font-size:14PX; color:var(--muted); }
+.panelion-login .auth-version { margin:26PX 0 0; color:var(--muted); font-size:12PX; text-align:center; }
+.panelion-login [role=alert] { font-size:14PX; margin:10PX 0; color:#aa3030; }
+.panelion-login .auth-provider {
+  width: 100%;
+  margin-top: 12PX;
+  padding: 11PX;
+  border: 1PX solid #bdcce0;
+  border-radius: 9PX;
+  background: #fff;
+  color: var(--ink);
+  font-weight: 600;
+}
+.panelion-login .auth-provider:hover { background: #eff5fc; border-color: #7194bf; }
+.panelion-login .auth-provider, .panelion-login .auth-primary { overflow-wrap: anywhere; }

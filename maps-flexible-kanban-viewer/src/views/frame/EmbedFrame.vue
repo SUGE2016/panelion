@@ -37,11 +37,11 @@
 
 <script>
 import { pluginHref, pluginOriginOf } from "../../util/frameSrc";
-import { readShellEmbeds } from "../../util/shellEmbeds";
 import { embedIframeAttrs, buildEmbedSrc } from "../../util/pageEmbed";
 
 export default {
   name: "EmbedFrame",
+  inject: ["shellMenus"],
   data() {
     return {
       creatorBase: "",
@@ -65,6 +65,7 @@ export default {
     },
     activeKey() {
       const frame = this.$route.meta && this.$route.meta.frame;
+      if (frame === "embed" && !this.shellMenus.ready) return "";
       if (frame === "embed") return "embed:" + String(this.$route.params.id || "");
       return frame || "";
     },
@@ -148,8 +149,8 @@ export default {
       else this.pendingCreatorHash = hash;
     },
     ensureEmbed(id) {
-      if (!id) return;
-      const item = readShellEmbeds().filter(function (row) {
+      if (!id || !this.shellMenus.ready) return;
+      const item = this.shellMenus.items.filter(function (row) {
         return row.id === id;
       })[0];
       if (!item || item.visible === false) return;
@@ -159,20 +160,20 @@ export default {
     },
     refreshEmbeds(resetId) {
       if (resetId) this.$delete(this.embedSrcById, resetId);
-      const live = {};
-      readShellEmbeds().forEach((item) => {
+      const live = Object.create(null);
+      this.shellMenus.items.forEach((item) => {
         if (item.visible === false) return;
-        live[item.id] = true;
+        live[item.id] = buildEmbedSrc({ options: { embed: item.embed } });
       });
       Object.keys(this.embedSrcById).forEach((id) => {
-        if (!live[id]) this.$delete(this.embedSrcById, id);
+        if (live[id] !== this.embedSrcById[id]) this.$delete(this.embedSrcById, id);
       });
       if (this.activeKey.indexOf("embed:") === 0) {
         this.ensureEmbed(this.$route.params.id);
       }
     },
     embedBind(id) {
-      const item = readShellEmbeds().filter(function (row) {
+      const item = this.shellMenus.items.filter(function (row) {
         return row.id === id;
       })[0] || { embed: {} };
       const attrs = embedIframeAttrs({ options: { embed: item.embed } });
@@ -180,7 +181,7 @@ export default {
       return attrs;
     },
     embedTitle(id) {
-      const item = readShellEmbeds().filter(function (row) {
+      const item = this.shellMenus.items.filter(function (row) {
         return row.id === id;
       })[0];
       return (item && item.name) || id;
