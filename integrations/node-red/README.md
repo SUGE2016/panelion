@@ -6,7 +6,11 @@
 - **Panelion Reply**：将 `msg.payload` 作为一个 JSON 对象回复本次请求，完成执行。
 - **Panelion Connection**：配置 Panelion 服务地址、执行账号令牌和入口密钥。
 
-每个 flow tab 放一个 Event 节点。Panelion 事件绑定的 `handler` 填该 tab 的 ID；Reply 的输出名必须出现在绑定的 `data.outputs` 中。接收 App、Page、元件及运行实例由 Panelion 服务端解析。
+同一页签可放多个 Event。新拖入的 Event 自动生成独立的 Handler UUID。为节点命名，选择 Connection 并部署，然后按 UUID 给应用授权和绑定。移动或重命名时保留 ID。复制节点用于新操作时，点击“生成”换用新 ID。重复 UUID 会阻止派发。
+
+Event 的名称用于显示。可在节点说明中写入 JSON 或 `kanban` 代码块，声明 `handlerName`、`namespace`、`inputs`、`outputs`、`inputSchema` 和 `outputSchemas`。例如 `{"handlerName":"double","inputs":["quantity"],"outputs":["calculated"]}`。同页入口可共用 Reply，保留 `msg._panelion`，输出名须在绑定的 `data.outputs` 中声明。
+
+旧 Event 的 Handler ID 留空时继续使用页签 ID。同页可保留一个旧入口并添加多个 UUID 入口。没有 Event 的旧目录页签继续由原有 HTTP 入口派发。只有 UUID 入口的页签不再额外注册页签 ID。迁移前先核对新入口的应用授权、绑定和部署摘要。
 
 ## 安装与连接
 
@@ -41,9 +45,9 @@ python scripts/test_node_red_plugin.py
 
 ## 编排者资源选择
 
-双击 Event 节点，选择已保存并部署的 Connection，以编排者自己的 Panelion 账号登录，依次选择 App、Page、元件事件。面板显示输入字段和每个输出的接收元件；仅列出当前用户同时拥有 `read`、`edit` 的已发布资源。其他 flow 的绑定不可选。Reply 节点同步显示该绑定的 App、Page、接收元件和输出事件，未声明的输出会显示提示。
+双击 Event 节点，选择已保存并部署的 Connection，以编排者自己的 Panelion 账号登录，依次选择 App、Page、元件事件。面板显示输入字段和每个输出的接收元件；仅列出当前用户同时拥有 `read`、`edit` 的已发布资源。其他入口的绑定不可选。Reply 节点同步显示该绑定的 App、Page、接收元件和输出事件，未声明的输出会显示提示。
 
-选择后保存、部署，入口校验请求的 App、Page、绑定 ID 和发布版本。App 重新发布后需要重新选择并部署，旧选择会拒绝新版本请求。已有未限定来源的节点继续按当前 flow 的服务端绑定接收请求；勾选“限定来源”可固定到一个已发布绑定。
+选择后保存、部署，入口校验请求的 App、Page、绑定 ID 和发布版本。App 重新发布后需要重新选择并部署，旧选择会拒绝新版本请求。已有未限定来源的节点继续按当前入口的服务端绑定接收请求；勾选“限定来源”可固定到一个已发布绑定。
 
 编排登录与执行 Connection 凭据分开：个人访问令牌只在当前编辑器页面内存保留十分钟，关闭/刷新页面后清除，密码提交后立即清空。清除登录不会修改已部署流程。资源代理只接受本次请求的个人令牌，不使用 Connection 的执行账号令牌。当前实现使用现有本地账号登录；OAuth/OIDC 单点登录、限制用途的委托令牌另行接入。
 
@@ -83,7 +87,7 @@ python scripts/test_node_red_plugin.py
 部署固定步骤：
 
 1. 部署并验证 Node-RED 流程。
-2. 使用 Connection 的入口密钥读取 `GET /panelion/execute/manifest?handler=<flow-tab-id>`，请求头为 `Authorization: Bearer <入口密钥>`；只返回 handler、revision 和 scope，不返回流程或凭据。该接口供受信任的部署工具调用。
+2. 使用 Connection 的入口密钥读取 `GET /panelion/execute/manifest?handler=<target>`，`target` 填 Event UUID 或旧页签 ID，请求头为 `Authorization: Bearer <入口密钥>`；只返回 handler、revision 和 scope，不返回流程或凭据。该接口供受信任的部署工具调用。
 3. 将返回的 `sha256:...` 写入绑定 `data.workflowRevision`，再发布 App。Event 若限定来源，重新选择新的 App 发布版本并部署；所选 App 快照不参与摘要。
 4. 服务端预检摘要，Node-RED 执行前再次比对。不同则返回 409，必须验证变更、重新固定摘要并发布。不会自动接受新流程或重跑旧请求。
 
