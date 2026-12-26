@@ -141,4 +141,33 @@ class HandlerRegistryTest {
         b.descriptor().setNamespace("math");
         assertThrows(ResponseStatusException.class, registry::list);
     }
+
+    @Test
+    void legacyEventValidatesDeclaredInputsAndCannotBypassTypedOutputs() {
+        var flow =
+                JSONObject.parseObject(
+                        """
+                        {"name":"calculate","inputSchema":{"type":"object","required":["quantity"],
+                          "properties":{"quantity":{"type":"integer"}},"additionalProperties":false}}
+                        """);
+        when(provider.listHandlers()).thenReturn(List.of(flow));
+        event.setData(java.util.Map.of("quantity", "7"));
+        assertEquals(
+                HttpStatus.UNPROCESSABLE_ENTITY,
+                assertThrows(ResponseStatusException.class, () -> registry.execute(event, route))
+                        .getStatusCode());
+        verify(provider, never()).start(any(), any(), any());
+        event.setData(java.util.Map.of("quantity", 7));
+        assertEquals(EventResult.OK, registry.execute(event, route));
+        flow.put("outputSchemas", JSONObject.parseObject("{\"done\":{\"type\":\"object\"}}"));
+        assertEquals(
+                HttpStatus.CONFLICT,
+                assertThrows(ResponseStatusException.class, () -> registry.execute(event, route))
+                        .getStatusCode());
+        verify(provider).start(eq("calculate"), same(event), any());
+        flow.getJSONObject("inputSchema").put("$ref", "unsupported");
+        assertEquals(
+                HttpStatus.UNPROCESSABLE_ENTITY,
+                assertThrows(ResponseStatusException.class, registry::list).getStatusCode());
+    }
 }

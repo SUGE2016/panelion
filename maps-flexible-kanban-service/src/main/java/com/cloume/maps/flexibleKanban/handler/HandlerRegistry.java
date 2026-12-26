@@ -6,12 +6,12 @@ import com.cloume.maps.flexibleKanban.model.vo.EventVo;
 import com.cloume.maps.flexibleKanban.security.access.AppAccess;
 import com.cloume.maps.flexibleKanban.security.access.AppAccess.HandlerScope;
 import com.cloume.maps.flexibleKanban.workflow.WorkflowProvider;
+import com.cloume.maps.flexibleKanban.workflow.routing.WorkflowSchema;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.ToIntBiFunction;
 import java.util.stream.Stream;
 
 @Component
@@ -44,32 +45,50 @@ public class HandlerRegistry {
     }
 
     public Catalog catalog() {
-        List<HandlerDescriptor> out = new ArrayList<>();
-        out.add(HandlerDescriptor.of("navigate", "跳转页面", "platform", "client", "pageId"));
-        out.add(HandlerDescriptor.of("refresh", "刷新元件", "platform", "client", "targets"));
+        try {
+            return buildCatalog();
+        } catch (IllegalArgumentException invalid) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Invalid handler contract", invalid);
+        }
+    }
+
+    private Catalog buildCatalog() {
+        Map<HandlerDescriptor, Adapter> adapters = new LinkedHashMap<>();
+        var client = new Adapter((event, route) -> EventResult.OK, null);
+        adapters.put(HandlerDescriptor.of("navigate", "跳转页面", "platform", "client", "pageId"), client);
+        adapters.put(HandlerDescriptor.of("refresh", "刷新元件", "platform", "client", "targets"), client);
         for (ServiceHandler handler : serviceHandlers) {
             if (handler == null) continue;
             var descriptor = handler.descriptor();
             if (descriptor == null) continue;
             var copy = new HandlerDescriptor();
             org.springframework.beans.BeanUtils.copyProperties(descriptor, copy);
-            out.add(copy);
+            adapters.put(copy, new Adapter(handler::execute, handler instanceof ScopedHandlerAdapter scoped ? scoped : null));
         }
         for (JSONObject item : workflowProvider.listHandlers()) {
-            out.add(HandlerDescriptor.workflow(item));
+            var flow = HandlerDescriptor.workflow(item);
+            if (flow == null) continue;
+            adapters.put(flow, new Adapter((event, route) ->
+                    workflowProvider.start(flow.executionTarget(), event, parseArgs(route)),
+                    workflowProvider instanceof ScopedHandlerAdapter scoped ? scoped : null));
         }
-        out.removeIf(h -> h == null || h.getName() == null || h.getName().isBlank());
-        return new Catalog(out);
+        adapters.keySet().removeIf(h -> h.getName() == null || h.getName().isBlank());
+        return new Catalog(adapters);
     }
 
+    private record Adapter(ToIntBiFunction<EventVo, PageRoute> event, ScopedHandlerAdapter scoped) {}
+
     public static final class Catalog {
+        private final Map<HandlerDescriptor, Adapter> adapters;
         private final List<HandlerDescriptor> entries;
         private final Map<String, HandlerDescriptor> refs = new LinkedHashMap<>();
         private final Set<String> ambiguous = new HashSet<>();
 
-        private Catalog(List<HandlerDescriptor> entries) {
-            this.entries = List.copyOf(entries);
+        private Catalog(Map<HandlerDescriptor, Adapter> adapters) {
+            this.adapters = adapters;
+            this.entries = List.copyOf(adapters.keySet());
             for (var h : entries) {
+                h.validateContract();
                 if (h.getNamespace().isBlank() || !isUuid(h.getId()))
                     throw new ResponseStatusException(HttpStatus.CONFLICT, "Invalid handler identity");
                 for (String key : List.of(h.getId(), h.getQualifiedName())) {
@@ -125,6 +144,13 @@ public class HandlerRegistry {
             return h;
         }
 
+        public ScopedHandlerAdapter.Prepared prepare(HandlerDescriptor h, JSONObject config) {
+            var adapter = adapters.get(h).scoped();
+            if (adapter == null || !h.matchesSnapshot(config))
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Incompatible handler contract or adapter");
+            return adapter.prepare(h, config);
+        }
+
         public Set<String> allowedRefs(HandlerScope scope) {
             Set<String> ids = new HashSet<>();
             refs.forEach((key, h) -> {
@@ -132,12 +158,6 @@ public class HandlerRegistry {
             });
             return ids;
         }
-    }
-
-    public void requireRegistered(Set<String> names, HandlerScope scope) {
-        if (names.isEmpty()) return;
-        var catalog = catalog();
-        for (String name : names) catalog.require(scope, name);
     }
 
     public HandlerDescriptor resolve(String name) {
@@ -155,31 +175,15 @@ public class HandlerRegistry {
             return EventResult.HANDLER_MISSING;
         }
         if (catalog.grant(access.handlerScope(route.getAppId()), descriptor) == null) AppAccess.deny();
-        if ("client".equals(descriptor.getExec())) {
-            return EventResult.OK;
+        var config = parseArgs(route);
+        if (descriptor.getOutputSchemas() != null || config.containsKey("outputSchemas"))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Use a scoped request for typed outputs");
+        Object input = event.getData() == null ? new JSONObject() : event.getData();
+        for (Object schema : new Object[]{descriptor.getInputSchema(), config.get("inputSchema")}) {
+            if (schema != null && !WorkflowSchema.accepts(schema, input))
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Invalid handler input");
         }
-        if ("server".equals(descriptor.getExec())) {
-            ServiceHandler handler = findService(descriptor.getId());
-            if (handler == null) {
-                return EventResult.HANDLER_MISSING;
-            }
-            return handler.execute(event, route);
-        }
-        if (!"workflow".equals(descriptor.getExec())) return EventResult.HANDLER_MISSING;
-        JSONObject args = parseArgs(route);
-        return workflowProvider.start(descriptor.executionTarget(), event, args);
-    }
-
-    private ServiceHandler findService(String id) {
-        if (serviceHandlers == null) {
-            return null;
-        }
-        for (ServiceHandler handler : serviceHandlers) {
-            if (handler != null && handler.descriptor() != null && id.equals(handler.descriptor().getId())) {
-                return handler;
-            }
-        }
-        return null;
+        return catalog.adapters.get(descriptor).event().applyAsInt(event, route);
     }
 
     private static JSONObject parseArgs(PageRoute route) {

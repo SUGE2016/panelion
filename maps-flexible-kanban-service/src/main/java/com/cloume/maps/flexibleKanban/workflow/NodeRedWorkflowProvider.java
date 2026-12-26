@@ -1,18 +1,40 @@
 package com.cloume.maps.flexibleKanban.workflow;
 
+import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONObject;
+import com.cloume.maps.flexibleKanban.dao.UserRepository;
+import com.cloume.maps.flexibleKanban.handler.HandlerDescriptor;
+import com.cloume.maps.flexibleKanban.handler.ScopedHandlerAdapter;
 import com.cloume.maps.flexibleKanban.model.vo.EventVo;
+import com.cloume.maps.flexibleKanban.workflow.routing.ReplyRouter;
+import com.cloume.maps.flexibleKanban.workflow.routing.RequestContext;
+
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.*;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 @Component
 @ConditionalOnProperty(name = "kanban.workflow.type", havingValue = "nodered")
-public class NodeRedWorkflowProvider extends AbstractWorkflowProvider {
+public class NodeRedWorkflowProvider extends AbstractWorkflowProvider implements ScopedHandlerAdapter {
+
+    private final RestTemplate http;
+
+    @Autowired
+    private UserRepository users;
+
+    @Value("${kanban.workflow.routing.engine-user:nodered}")
+    private String engineUser;
 
     @Value("${kanban.workflow.nodered.base-url:}")
     private String baseUrl;
@@ -25,6 +47,19 @@ public class NodeRedWorkflowProvider extends AbstractWorkflowProvider {
 
     public NodeRedWorkflowProvider(RestTemplate restTemplate) {
         super(restTemplate);
+        var factory =
+                new org.springframework.http.client.SimpleClientHttpRequestFactory() {
+                    @Override
+                    protected void prepareConnection(
+                            java.net.HttpURLConnection connection, String method)
+                            throws java.io.IOException {
+                        super.prepareConnection(connection, method);
+                        connection.setInstanceFollowRedirects(false);
+                    }
+                };
+        factory.setConnectTimeout(5000);
+        factory.setReadTimeout(10000);
+        this.http = new RestTemplate(factory);
     }
 
     @Override
@@ -51,6 +86,98 @@ public class NodeRedWorkflowProvider extends AbstractWorkflowProvider {
         }
         log.info("workflow nodered start handler={}", handler);
         return 0;
+    }
+
+    @Override
+    public Prepared prepare(HandlerDescriptor handler, JSONObject config) {
+        if (startUrl == null || startUrl.isBlank() || users.findByUserName(engineUser) == null)
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Configure workflow endpoint and engine account");
+        URI uri;
+        try {
+            uri = URI.create(startUrl);
+        } catch (IllegalArgumentException invalid) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Invalid configured workflow endpoint");
+        }
+        if (uri.getHost() == null || !Set.of("http", "https").contains(uri.getScheme())
+                || uri.getUserInfo() != null
+                || uri.getRawQuery() != null
+                || uri.getFragment() != null)
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Invalid configured workflow endpoint");
+        String workflowRevision = config == null ? null : config.getString("workflowRevision");
+        if (workflowRevision != null) {
+            HttpHeaders manifestHeaders = new HttpHeaders();
+            if (token != null && !token.isBlank())
+                manifestHeaders.setBearerAuth(token);
+            String actual;
+            try {
+                String manifestUrl =
+                        startUrl
+                                + "/manifest?handler="
+                                + java.net.URLEncoder.encode(
+                                        handler.executionTarget(), StandardCharsets.UTF_8);
+                JSONObject manifest =
+                        http.execute(
+                                manifestUrl,
+                                HttpMethod.GET,
+                                request -> request.getHeaders().putAll(manifestHeaders),
+                                response -> {
+                                    if (!response.getStatusCode().is2xxSuccessful())
+                                        throw new java.io.IOException("Manifest unavailable");
+                                    byte[] bytes = response.getBody().readNBytes(4097);
+                                    if (bytes.length > 4096)
+                                        throw new java.io.IOException("Manifest too large");
+                                    return JSON.parseObject(
+                                            new String(bytes, StandardCharsets.UTF_8));
+                                });
+                actual = manifest.getString("revision");
+            } catch (RuntimeException unavailable) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Workflow manifest unavailable");
+            }
+            if (!workflowRevision.equals(actual))
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT, "Workflow deployment changed; verify and republish");
+        }
+        return new Prepared(engineUser, (context, input, ticket, reply) ->
+                send(handler, workflowRevision, context, input, ticket));
+    }
+
+    private void send(HandlerDescriptor handler, String workflowRevision, RequestContext context,
+                      JSONObject data, ReplyRouter.Dispatch dispatch) {
+        var source = context.source();
+        JSONObject payload = new JSONObject();
+        payload.put("contractVersion", "2");
+        payload.put("workflowRevision", workflowRevision);
+        payload.put("handler", handler.executionTarget());
+        payload.put(
+                "source",
+                Map.of(
+                        "appId",
+                        source.appId(),
+                        "pageId",
+                        source.pageId(),
+                        "widgetId",
+                        source.widgetId(),
+                        "revision",
+                        source.revision(),
+                        "bindingId",
+                        context.bindingId()));
+        payload.put("executionId", context.executionId());
+        payload.put("requestId", context.requestId());
+        payload.put("data", data);
+        payload.put("callbackKey", dispatch.capability());
+        payload.put("outputs", context.outputs().keySet());
+        payload.put("deadline", context.deadline().toString());
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        if (token != null && !token.isBlank()) headers.setBearerAuth(token);
+        try {
+            http.postForEntity(
+                    startUrl, new HttpEntity<>(payload.toJSONString(), headers), String.class);
+        } catch (org.springframework.web.client.HttpClientErrorException.Conflict drift) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Workflow deployment changed; verify and republish");
+        }
     }
 
     private List<JSONObject> listTabs() {
