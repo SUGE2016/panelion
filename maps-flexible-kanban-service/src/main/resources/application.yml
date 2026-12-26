@@ -64,10 +64,11 @@ kanban:
       issuer-uri: ${KANBAN_AUTH_SSO_ISSUER_URI:}
       public-issuer-uri: ${KANBAN_AUTH_SSO_PUBLIC_ISSUER_URI:}
       client-id: ${KANBAN_AUTH_SSO_CLIENT_ID:kanban}
+      client-auth-method: ${KANBAN_AUTH_SSO_CLIENT_AUTH_METHOD:auto}
       client-secret: ${KANBAN_AUTH_SSO_CLIENT_SECRET:}
       redirect-uri: ${KANBAN_AUTH_SSO_REDIRECT_URI:http://127.0.0.1:9081/flexible-kanban/auth/sso/callback}
       post-login-redirect: ${KANBAN_AUTH_SSO_POST_LOGIN_REDIRECT:http://127.0.0.1:9081/#/login}
-      scopes: ${KANBAN_AUTH_SSO_SCOPES:openid profile email}
+      scopes: ${KANBAN_AUTH_SSO_SCOPES:openid profile}
       jit-provision: ${KANBAN_AUTH_SSO_JIT:true}
 
 # S3 协议端点

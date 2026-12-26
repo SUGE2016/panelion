@@ -48,13 +48,9 @@ public class WorkflowFeed {
         }
     }
 
-    public SseEmitter open() {
+    public SseEmitter open(String status) {
         synchronized (lock) {
-            SseEmitter emitter = fanout.join();
-            for (WorkflowRecord row : ledger.latest()) {
-                fanout.send(emitter, row.getBody());
-            }
-            return emitter;
+            return fanout.join(ledger.latest().stream().map(WorkflowRecord::getBody).toList(), status);
         }
     }
 
