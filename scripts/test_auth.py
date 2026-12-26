@@ -3,6 +3,8 @@
 import importlib.util
 import io
 import json
+import os
+from pathlib import Path
 import urllib.request
 import zipfile
 import secrets
@@ -239,6 +241,8 @@ class AuthorizationTest(unittest.TestCase):
         self.assertEqual(200, status)
         self.assertTrue(body["openapi"].startswith("3."))
         self.assertIn("/auth/login", body["paths"])
+        if output := os.environ.get("PANELION_OPENAPI_OUTPUT"):
+            Path(output).write_text(json.dumps(body), encoding="utf-8")
 
     def test_soft_delete_app_hides_it_from_active_list(self):
         status, body = self.service.call(
