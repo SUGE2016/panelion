@@ -277,7 +277,7 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
     public record Start(
             String subscriptionId, String bindingId, String clientRequestId, JSONObject data) {}
 
-    public synchronized Map<String, Object> start(Identity actor, Start input) {
+    public Map<String, Object> start(Identity actor, Start input) {
         requireId(input.clientRequestId());
         Subscription sub = subscription(actor, input.subscriptionId());
         PageRouteClient binding =
@@ -375,8 +375,11 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
                         fingerprint);
         ReplyRouter.Dispatch dispatch;
         try {
+            // Only the winner of the unique request_id insert may dispatch. Both engine
+            // calls must remain independent of other requests, including slow manifests.
             dispatch = router.register(context, engineUser);
         } catch (ReplyRouter.Rejected conflict) {
+            if (conflict.code() != ReplyRouter.Code.CONFLICT) throw conflict;
             previous = store.findRequest(requestId);
             if (previous != null && previous.inputDigest().equals(fingerprint))
                 return receipt(previous);
