@@ -142,6 +142,8 @@ export NODE_RED_SCRIPT=/tmp/panelion-node-red/node_modules/node-red/red.js
 python scripts/check.py
 ```
 
+核心检查包含[服务端 OpenAPI 契约和兼容性检查](docs/API-CONTRACT.md)。
+
 Linux Desktop 另有原生编译与 GTK/WebKit 回归任务。其他平台与实体外设的验证范围、chrono 可选依赖通知及后续事项见 [GitHub Issues](https://github.com/SUGE2016/panelion/issues)。默认保留共享模式；可启用 [App 级授权](docs/APP-ACCESS.md)，分别授予查看、执行、编辑、发布和管理权限，页面继承所属 App。Page 独立授权后置。
 
 | 想了解什么 | 从这里开始 |

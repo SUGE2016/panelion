@@ -1,0 +1,32 @@
+extends: ["spectral:oas"]
+rules:
+  product-path:
+    description: Use /api/vN and lowercase hyphenated resource names.
+    message: Use /api/vN/resources with lowercase kebab-case segments and lowerCamelCase path variables.
+    severity: error
+    given: $.paths
+    then:
+      field: "@key"
+      function: pattern
+      functionOptions:
+        match: '^/api/v[1-9][0-9]*/[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?:/(?:[a-z][a-z0-9]*(?:-[a-z0-9]+)*|\{[a-z][a-zA-Z0-9]*\}))*$'
+  product-resource:
+    description: Model operations as resources or use HTTP methods.
+    message: Review action and pagination segments.
+    severity: error
+    given: $.paths
+    then:
+      field: "@key"
+      function: pattern
+      functionOptions:
+        notMatch: '/(?:get|list|page|query|create|update|delete|remove|upsert|start|activate|bind|unbind|publish|retrain|restart)(?:/|$)'
+  product-query:
+    message: Use lowercase kebab-case query names.
+    severity: error
+    given: '$..parameters[?(@.in == "query")]'
+    then:
+      field: name
+      function: pattern
+      functionOptions:
+        match: '^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$'
+  operation-operationId: error

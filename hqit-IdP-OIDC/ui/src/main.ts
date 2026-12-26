@@ -1,0 +1,10 @@
+import './shared/appearance/theme'
+import {createApp} from 'vue'
+import ElementPlus from 'element-plus'
+import {i18n} from './shared/i18n'
+import App from './App.vue'
+import './shared/styles/main.scss'
+import './shared/styles/preferences.scss'
+import 'element-plus/theme-chalk/dark/css-vars.css'
+import './shared/styles/appearance.scss'
+createApp(App).use(i18n).use(ElementPlus).mount('#app')

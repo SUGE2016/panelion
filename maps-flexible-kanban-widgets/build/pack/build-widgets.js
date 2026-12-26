@@ -318,31 +318,6 @@ async function buildSharedRuntimes(outputDir, minify) {
   process.stdout.write(`runtime：${runtimeDir}（并已拷到 Viewer/Creator/widgets 静态目录）\n`);
 }
 
-function ensureSassRoot() {
-  const widgetsDir = path.join(__dirname, "sass-root", "widgets");
-  const link = path.join(widgetsDir, "YL");
-  const target = path.resolve(projectRoot, "packages/customer/yl/YL");
-  if (!fs.existsSync(target)) return;
-  fs.mkdirSync(widgetsDir, { recursive: true });
-  try {
-    const st = fs.lstatSync(link);
-    if (st.isSymbolicLink()) {
-      const cur = path.resolve(path.dirname(link), fs.readlinkSync(link));
-      if (cur === target) return;
-      fs.unlinkSync(link);
-    } else if (st.isDirectory() && fs.existsSync(path.join(link, "shared", "ylTheme.scss"))) {
-      return;
-    } else if (st.isDirectory()) {
-      rimraf.sync(link);
-    } else {
-      fs.unlinkSync(link);
-    }
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-  }
-  fs.symlinkSync(target, link, "dir");
-}
-
 function resolveIconFile(sourceDir, folder, iconRel) {
   const rel = typeof iconRel === "string" && iconRel.trim() ? iconRel.trim() : "icon.png";
   const root = path.resolve(sourceDir, folder);
@@ -389,8 +364,11 @@ function wrapPrelude(file, widget) {
   if (widget.iconFile) {
     meta.icon = iconDataUri(widget.iconFile);
   }
+  // Custom element names are permanent in this document. Preserve the old tag for legacy hosts.
+  const digest = crypto.createHash("sha256").update(inner).update(meta.version).digest("hex");
+  meta.revisionTag = widget.tag + "-r" + digest.slice(0, 16);
   const head = JSON.stringify(meta);
-  fs.writeFileSync(file, `${head.slice(0, -1)},install:function(){return ${inner}}}`, "utf8");
+  fs.writeFileSync(file, `${head.slice(0, -1)},install:function(alias){var api=${inner};api.register(alias||api.tag);return api}}`, "utf8");
 }
 
 function installValidateGlobals(dom) {
@@ -457,6 +435,10 @@ function validateBundle(file, expectedName) {
     }
     if (typeof exported.install === "function") {
       exported.install();
+      exported.install(exported.revisionTag);
+      if (!dom.window.customElements.get(exported.revisionTag)) {
+        throw new Error("元件版本注册失败");
+      }
     }
     if (dom.window.customElements && !dom.window.customElements.get(exported.tag)) {
       throw new Error(`未注册 Custom Element：${exported.tag}`);
@@ -543,7 +525,6 @@ function createManifest(widgets, config, outputDir) {
 }
 
 async function main() {
-  ensureSassRoot();
   if (!fs.existsSync(path.join(packModules, "webpack"))) {
     throw new Error("先在 maps-flexible-kanban-widgets/build/pack 执行 npm install --registry=https://registry.npmmirror.com");
   }
