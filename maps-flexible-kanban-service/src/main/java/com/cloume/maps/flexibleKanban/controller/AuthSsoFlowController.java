@@ -55,6 +55,9 @@ public class AuthSsoFlowController {
         boolean on = ssoProperties.isEnabled() && StringUtils.hasText(ssoProperties.getIssuerUri());
         Map<String, Object> body = new LinkedHashMap<String, Object>();
         body.put("enabled", on);
+        if (on && StringUtils.hasText(ssoProperties.getProviderName())) {
+            body.put("providerName", ssoProperties.getProviderName().trim());
+        }
         body.put("disableLocalLogin", ssoProperties.isDisableLocalLogin());
         String issuer = ssoProperties.getIssuerUri();
         body.put("issuerUri", issuer == null ? "" : issuer);

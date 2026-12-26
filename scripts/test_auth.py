@@ -20,6 +20,53 @@ class AuthorizationTest(unittest.TestCase):
     def setUp(self):
         self.token = self.service.login()["access_token"]
 
+    def test_sso_provider_label(self):
+        self.assertNotIn("providerName", self.service.call("/auth/sso")[1]["result"])
+        with ServiceFixture(
+            {
+                "KANBAN_AUTH_SSO_ENABLED": "true",
+                "KANBAN_AUTH_SSO_ISSUER_URI": "https://id.example",
+                "KANBAN_AUTH_SSO_PROVIDER_NAME": " HQIT ",
+            }
+        ) as service:
+            self.assertEqual("HQIT", service.call("/auth/sso")[1]["result"]["providerName"])
+
+    def test_app_edit_conflict(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        def save(path, data):
+            status, response = self.service.call(path, "PUT", data, self.token)
+            self.assertEqual(status, 200)
+            return response
+
+        _, response = self.service.call(
+            "/app", "POST", {"name": "Concurrent edit", "stats": {}}, self.token
+        )
+        app = response["result"]
+        path = "/app?appId=" + app["id"]
+        version = app["lastUpdateTime"]
+        checked = path + "&expectedVersion=" + str(version)
+        self.assertEqual(save(checked, dict(app, isRelease=True))["code"], -400)
+        gate = Barrier(2)
+
+        def edit(comment):
+            gate.wait(timeout=5)
+            return save(checked, dict(app, comment=comment, lastUpdateTime=0))
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            replies = list(pool.map(edit, ("A", "B")))
+        self.assertCountEqual([r["code"] for r in replies], [0, -409])
+        winner = next(r["result"] for r in replies if r["code"] == 0)
+        self.assertGreater(winner["lastUpdateTime"], version)
+        self.assertEqual(save(checked, app)["code"], -409)
+        _, listed = self.service.call("/app/list", token=self.token)
+        current = next(row for row in listed["result"] if row["id"] == app["id"])
+        self.assertEqual(current["comment"], winner["comment"])
+        fresh = path + "&expectedVersion=" + str(current["lastUpdateTime"])
+        self.assertEqual(save(fresh, dict(current, comment="merged"))["code"], 0)
+        self.assertEqual(save(path, dict(current, comment="legacy"))["code"], 0)
+
     def test_anonymous_access_is_denied(self):
         cases = [
             ("/widgetGroups", "GET", None),

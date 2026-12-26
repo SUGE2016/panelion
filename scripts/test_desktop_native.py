@@ -181,6 +181,7 @@ def main():
                 wait_for(
                     lambda: driver.js("return document.querySelector('input')?.value") == board_url
                 )
+                assert driver.js("return document.title") == "工位设置 · Panelion"
                 checks.append("settings loaded configuration through real IPC")
                 for _ in range(3):
                     wait_for(lambda: driver.window(lambda url: url == board_url))

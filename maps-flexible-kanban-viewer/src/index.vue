@@ -66,9 +66,7 @@
         </div>
         <div class="box">
           <div class="name">
-            <span class="name-sizer" aria-hidden="true">柔性看板</span>
-            <span class="name-sizer" aria-hidden="true">Flexible Kanban</span>
-            <span class="name-live">{{ $t("title") }}</span>
+            <span class="name-live">{{ title }}</span>
           </div>
           <div class="version"><span>{{ version }}</span>
           </div>
@@ -171,15 +169,15 @@
       <p class="logout" @click="logout">{{ $t('logout') }}</p>
     </div>
     <div class="stage">
-      <keep-alive include="EmbedFrame">
-        <router-view
-          class="stage-view"
-          v-if="isRouterAlive"
-          :rabitMsg="mapMsg"
-          :MQState="MQState"
-          :MQCount="MQCount"
-        />
-      </keep-alive>
+      <!-- Detaching an iframe destroys its browsing context, even under keep-alive. -->
+      <EmbedFrame v-if="frameMounted" v-show="!!$route.meta.frame" class="stage-view" />
+      <router-view
+        class="stage-view"
+        v-if="isRouterAlive && !$route.meta.frame"
+        :rabitMsg="mapMsg"
+        :MQState="MQState"
+        :MQCount="MQCount"
+      />
     </div>
     <EditorPreviewFloat
       v-if="editorPreview && editorPreview.layout"
@@ -238,6 +236,7 @@ import PdaMessageDrawer from "./components/PdaMessageDrawer";
 import EditorPreviewFloat from "./views/other/EditorPreviewFloat.vue";
 import { getBuildVersion } from "./buildVersion";
 import { isOptionalMenu, readCreateMenus } from "./util/createMenus";
+import { productTitle } from "./util/pageTitle";
 import { shellEmbedNavItems } from "./util/shellEmbeds";
 import { pluginHref, pluginOriginOf } from "./util/frameSrc";
 import { createKanbanRealtime } from "./util/kanbanRealtime";
@@ -253,15 +252,19 @@ export default {
     return {
       reload: this.reload,
       applyCreateMenus: this.applyCreateMenus,
-      applyShellEmbeds: this.applyShellEmbeds,
+      applyShellEmbeds: this.loadShellEmbeds,
+      shellMenus: this.shellMenus,
     };
   },
   components: {
+    EmbedFrame: () => import("./views/frame/EmbedFrame.vue"),
     PdaMessageDrawer, // 消息弹框
     EditorPreviewFloat,
   },
   data() {
     return {
+      frameMounted: false,
+      shellMenus: { items: [], ready: false, request: 0 },
       mapMsg: {},
       MQState: false,
       MQCount: 0,
@@ -382,7 +385,9 @@ export default {
       immediate: true,
       handler(to) {
         if (!to) return;
+        if (to.meta && to.meta.frame) this.frameMounted = true;
         if (to.meta && to.meta.frame === "embed") {
+          this.loadShellEmbeds();
           this.current = "embed:" + to.params.id;
           sessionStorage.setItem("nav", this.current);
         } else if (to.meta && to.meta.frame) {
@@ -729,14 +734,30 @@ export default {
         var embedHit = this.options.filter(function (item) {
           return item.host === "embed" && item.embedId === embedId && item.isShow;
         })[0];
-        if (!embedHit) this.$router.push("/apps");
+        if (this.shellMenus.ready && !embedHit) this.$router.push("/apps");
       } else if (isOptionalMenu(this.$route.name) && !flags[this.$route.name]) {
         this.$router.push("/apps");
       }
       this.packNav();
     },
+    async loadShellEmbeds(resetId) {
+      const menus = this.shellMenus;
+      const request = ++menus.request;
+      menus.ready = false;
+      let items = [];
+      try {
+        const res = await this.$api.getShellEmbeds();
+        if (res.code === 0 && Array.isArray(res.result)) items = res.result;
+      } catch (e) {
+        // Fail closed when the current permissions cannot be verified.
+      }
+      if (request !== menus.request) return;
+      menus.items = items;
+      menus.ready = true;
+      this.applyShellEmbeds(resetId);
+    },
     applyShellEmbeds(resetId) {
-      var embeds = shellEmbedNavItems();
+      var embeds = shellEmbedNavItems(this.shellMenus.items);
       var rest = this.options.filter(function (item) {
         return item.host !== "embed";
       });
@@ -837,7 +858,7 @@ export default {
         sessionStorage.removeItem("language");
         sessionStorage.removeItem("authorities");
         localStorage.removeItem("kanbanAuth");
-        this.$router.push({ path: "/" });
+        this.$router.push({ path: "/login", query: { signedOut: "1" } });
         this.logoutVisible = false;
       };
       const req = this.$api.logoutApi && this.$api.logoutApi();
@@ -961,7 +982,7 @@ export default {
     this.mqConfig = window._config.mqConfig;
     syncSessionLocale(this.$i18n.locale);
     this.init();
-    this.applyShellEmbeds();
+    if (!this.shellMenus.request) this.loadShellEmbeds();
     this.loadCompanionNav();
     // 壳层自己也是一个监听者：消息中心订阅 eventName=notice（Service 入口把 message-api 的 type:notice 统一成事件信封）
     if (window.widgetHost && window.widgetHost.listen) {
@@ -972,7 +993,7 @@ export default {
     this.startRealtime();
     this.getThemeList(); // 获取主题数据
     this.$widget.reload = this.reload.bind(this);
-    this.title = window._config.title;
+    this.title = productTitle();
     this.checkIsMobile();
     window.addEventListener("resize", this.onShellResize);
     if (!localStorage.getItem("selectAppInfo") && this.isMobile) {
@@ -995,6 +1016,7 @@ export default {
     window.addEventListener("message", this.onFrameMessage);
   },
   beforeDestroy() {
+    this.shellMenus.request++;
     if (this.canvasNavTimer) {
       clearTimeout(this.canvasNavTimer);
       this.canvasNavTimer = null;
@@ -1165,15 +1187,9 @@ export default {
         text-align: left;
       }
 
-      .name-sizer,
       .name-live {
         grid-area: 1 / 1;
         white-space: nowrap;
-      }
-
-      .name-sizer {
-        visibility: hidden;
-        pointer-events: none;
       }
 
       .name-live {
