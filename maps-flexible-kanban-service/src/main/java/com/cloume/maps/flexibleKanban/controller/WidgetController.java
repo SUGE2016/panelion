@@ -46,6 +46,17 @@ public class WidgetController {
     private IWidgetService widgetService;
 
     @Autowired
+    private com.cloume.maps.flexibleKanban.security.access.AppAccess access;
+    @Autowired
+    private com.cloume.maps.flexibleKanban.security.access.AppResources resources;
+
+    private void checkLocal(PanelWidgetRelation row, JSONObject data) {
+        if (access.controlled() && data != null && data.containsKey("localInputs"))
+            com.cloume.maps.flexibleKanban.handler.WidgetPorts.require(
+                access.handlerScope(resources.panel(row.getPanelId())), widgetService.find(row.getWidgetId()), data);
+    }
+
+    @Autowired
     private S3Config s3;
 
     @Autowired
@@ -231,6 +242,8 @@ public class WidgetController {
     @PostMapping("")
     @ApiOperation(value = "创建小组件关系")
     public RestResponse createRelation(@ApiParam("小组件参数") @RequestBody PanelWidgetRelation body) {
+        checkLocal(body, body.getData());
+        checkLocal(body, JSON.parseObject(body.getDataString()));
         try {
             panelWidgetRelationService.save(body);
             addNewWidget(body);
@@ -260,6 +273,7 @@ public class WidgetController {
         PanelWidgetRelation panelWidgetRelation = panelWidgetRelationService.find(body.getWidgetId());
 
         if (panelWidgetRelation != null) {
+            checkLocal(panelWidgetRelation, body.getData());
             removeWidget(panelWidgetRelation);
             if (body.getData().size() > 0) {
                 JSONObject jsonObject = body.getData();

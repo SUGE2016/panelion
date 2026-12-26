@@ -125,7 +125,7 @@ public class PanelForPageServiceImpl implements IPanelForPageService {
                 newWidget.setId(id);
                 //拿取name值
                 newWidget.setName(panelWidgetRelation.getWidgetName());
-                result.add(mergeRelationData(newWidget, jsonObject));
+                result.add(mergeRelationData(widget, newWidget, jsonObject));
             }
         }
         return result;
@@ -204,7 +204,7 @@ public class PanelForPageServiceImpl implements IPanelForPageService {
                 newWidget.setId(id);
                 //拿取name值
                 newWidget.setName(panelWidgetRelationClient.getWidgetName());
-                result.add(mergeRelationData(newWidget, jsonObject));
+                result.add(mergeRelationData(widget, newWidget, jsonObject));
             }
         }
         return result;
@@ -215,7 +215,7 @@ public class PanelForPageServiceImpl implements IPanelForPageService {
      * emits / listens / events 是类型声明，只认目录，不许被 data_string 里的陈旧副本覆盖；
      * 草稿表和 client 表两条路必须走同一个合并，否则声明在发布后会变形（曾出现 listens 变成 [null]）。
      */
-    private JSONObject mergeRelationData(WidgetView newWidget, JSONObject relationData) {
+    private JSONObject mergeRelationData(Widget widget, WidgetView newWidget, JSONObject relationData) {
         JSONObject widgetObject = JSON.parseObject(JSON.toJSONString(newWidget));
         if (relationData != null && relationData.size() > 0) {
             for (String key : relationData.keySet()) {
@@ -228,6 +228,7 @@ public class PanelForPageServiceImpl implements IPanelForPageService {
         widgetObject.put("emits", newWidget.getEmits());
         widgetObject.put("listens", newWidget.getListens());
         widgetObject.put("events", newWidget.getEvents());
+        widgetObject.put("inputHandlerIds", com.cloume.maps.flexibleKanban.handler.WidgetPorts.ids(widget));
         return widgetObject;
     }
 

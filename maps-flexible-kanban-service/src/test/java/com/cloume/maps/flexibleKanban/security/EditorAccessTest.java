@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.cloume.maps.flexibleKanban.dao.AppRepository;
+import com.cloume.maps.flexibleKanban.handler.HandlerRegistry;
 import com.cloume.maps.flexibleKanban.model.App;
 import com.cloume.maps.flexibleKanban.security.access.AppAccess;
 import com.cloume.maps.flexibleKanban.security.access.AppAccessController;
@@ -19,7 +20,11 @@ class EditorAccessTest {
         AppAccess access = mock(AppAccess.class);
         AppRepository apps = mock(AppRepository.class);
         when(apps.findById("app")).thenReturn(Optional.of(new App()));
-        assertEquals(false, new AppAccessController(access, apps, "").editor("app").get("enabled"));
+        assertEquals(
+                false,
+                new AppAccessController(access, apps, mock(HandlerRegistry.class), "")
+                        .editor("app")
+                        .get("enabled"));
         verify(access).current();
         verify(access).require("app", AppAccess.Operation.read);
         verify(access).require("app", AppAccess.Operation.edit);
@@ -41,12 +46,18 @@ class EditorAccessTest {
                 })
             assertThrows(
                     ResponseStatusException.class,
-                    () -> new AppAccessController(access, apps, url).editor("app"));
+                    () ->
+                            new AppAccessController(access, apps, mock(HandlerRegistry.class), url)
+                                    .editor("app"));
         app.setIsRemoved(true);
         assertThrows(
                 ResponseStatusException.class,
                 () ->
-                        new AppAccessController(access, apps, "https://flows.example/red/")
+                        new AppAccessController(
+                                        access,
+                                        apps,
+                                        mock(HandlerRegistry.class),
+                                        "https://flows.example/red/")
                                 .editor("app"));
     }
 
@@ -56,6 +67,10 @@ class EditorAccessTest {
         AppRepository apps = mock(AppRepository.class);
         when(apps.findById("app")).thenReturn(Optional.of(new App()));
         for (String url : new String[] {"https://flows.example/red/", "http://127.0.0.1:1880/red/"})
-            assertEquals(url, new AppAccessController(access, apps, url).editor("app").get("url"));
+            assertEquals(
+                    url,
+                    new AppAccessController(access, apps, mock(HandlerRegistry.class), url)
+                            .editor("app")
+                            .get("url"));
     }
 }

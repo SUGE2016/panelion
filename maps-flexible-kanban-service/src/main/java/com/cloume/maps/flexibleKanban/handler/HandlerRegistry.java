@@ -17,6 +17,14 @@ public class HandlerRegistry {
     @Autowired
     private WorkflowProvider workflowProvider;
 
+    @Autowired
+    private com.cloume.maps.flexibleKanban.security.access.AppAccess access;
+
+    public List<HandlerDescriptor> listForApp(String appId) {
+        var scope = access.handlerScope(appId);
+        return list().stream().filter(h -> scope.allows(h.getName())).toList();
+    }
+
     @Autowired(required = false)
     private List<ServiceHandler> serviceHandlers = Collections.emptyList();
 
@@ -66,6 +74,7 @@ public class HandlerRegistry {
         if (descriptor == null) {
             return EventResult.HANDLER_MISSING;
         }
+        access.handlerScope(route.getAppId()).require(descriptor.getName());
         if ("client".equals(descriptor.getExec())) {
             return EventResult.OK;
         }
