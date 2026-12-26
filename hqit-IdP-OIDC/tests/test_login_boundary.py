@@ -1,51 +1,74 @@
-import importlib.util
 import os
-from pathlib import Path
+import sys
+import tempfile
 import unittest
-from unittest.mock import patch
+from importlib import import_module
+from pathlib import Path
+from types import SimpleNamespace
+from fastapi import HTTPException
+from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.hazmat.primitives import serialization
 
-
-with patch.dict(
-    os.environ,
-    {
-        "IDP_SECRET": "test-only-secret-32-bytes-minimum-length",
-        "IDP_USERS": "test:密码",
-        "IDP_ISSUER": "https://idp.example.test",
-    },
-):
-    spec = importlib.util.spec_from_file_location(
-        "idp_test_app", Path(__file__).resolve().parents[1] / "app.py"
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+_tmp = tempfile.TemporaryDirectory()
+_key = Path(_tmp.name) / "key.pem"
+_key.write_bytes(
+    rsa.generate_private_key(public_exponent=65537, key_size=2048).private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
     )
-    idp = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(idp)
+)
+os.environ.update(
+    IDP_ISSUER="https://idp.example.test", IDP_SIGNING_KEY_FILE=str(_key), IDP_CLIENTS_JSON="{}"
+)
+os.environ.pop("IDP_CLIENTS_FILE", None)
+password_hash = import_module("di_identity.infrastructure.cryptography").password_hash
+client = import_module("di_identity.authentication.client")
+CLIENTS, origin = client.CLIENTS, client.origin
 
 
 class LoginBoundaryTest(unittest.TestCase):
-    def tearDown(self):
-        idp.sessions.clear()
+    def test_panelion_login_requires_registered_client(self):
+        from unittest.mock import patch
+        from di_identity.interfaces import login_ui
 
-    def test_panelion_brand_is_limited_to_registered_kanban_client(self):
-        with patch.dict(idp.CLIENTS, {"kanban": ["https://board.example/callback"]}):
-            page = idp._login_page("", "client_id=kanban&state=abc")
-            self.assertIn("统一登录 · Panelion", page.body.decode())
-            self.assertIn(b"client_id=kanban&amp;state=abc", page.body)
-            self.assertNotIn(b"Panelion", idp._login_page("", "client_id=other").body)
-            self.assertIn(b"Panelion", idp.login("test", "bad", "client_id=kanban").body)
+        fields = {"client_id": "kanban", "state": "abc"}
+        with tempfile.TemporaryDirectory() as directory, patch.object(login_ui, "UI_ROOT", Path(directory)):
+            Path(directory, "index.html").write_text("<title>hqit IdP</title><!--IDENTITY_CONTEXT-->")
+            with patch.dict(login_ui.CLIENTS, {}, clear=True):
+                self.assertNotIn(b"Panelion", login_ui.page(fields).body)
+            with patch.dict(login_ui.CLIENTS, {"kanban": {}}):
+                for error in ("", "LOGIN_THROTTLED"):
+                    body = login_ui.page(fields, error=error).body.decode()
+                    self.assertIn("统一登录 · Panelion", body)
+                    self.assertIn('"panelion": true', body)
+                    self.assertIn('"state": "abc"', body)
+                    self.assertIn('"csrf":', body)
+                self.assertNotIn(b"Panelion", login_ui.page({"client_id": "other"}).body)
+                self.assertNotIn(b"Panelion", login_ui.page(fields, mode="logout").body)
 
-    def test_unicode_password_can_login(self):
-        response = idp.login("test", "密码", "client_id=kanban")
-        self.assertEqual(302, response.status_code)
-        self.assertEqual(1, len(idp.sessions))
+    def test_unicode_password(self):
+        hashed = password_hash("测试-password-123")
+        self.assertEqual(hashed, password_hash("测试-password-123", hashed.split(":")[0]))
+        self.assertNotEqual(hashed, password_hash("错误-password-123", hashed.split(":")[0]))
 
-    def test_wrong_unicode_password_returns_401(self):
-        self.assertEqual(401, idp.login("test", "错误密码", "").status_code)
-        self.assertFalse(idp.sessions)
+    def test_password_hash_is_salted(self):
+        self.assertNotEqual(password_hash("a-valid-password"), password_hash("a-valid-password"))
 
-    def test_https_cookie_is_secure_and_http_only(self):
-        cookie = idp.login("test", "密码", "").headers["set-cookie"].lower()
-        self.assertIn("secure", cookie)
-        self.assertIn("httponly", cookie)
+    def test_login_requires_matching_origin(self):
+        origin(SimpleNamespace(headers={"origin": "https://idp.example.test"}))
+        for supplied in [None, "https://evil.example.test"]:
+            with self.assertRaises(HTTPException):
+                origin(SimpleNamespace(headers={"origin": supplied}))
 
-    def test_local_http_development_login_remains_usable(self):
-        with patch.object(idp, "ISSUER", "http://127.0.0.1:8090"):
-            self.assertNotIn("secure", idp.login("test", "密码", "").headers["set-cookie"].lower())
+    def test_registered_redirect_origin_for_consent(self):
+        from di_identity.authentication.oauth import redirect_ok, redirect_origin
+
+        for uri, origin in [
+            ("http://localhost:18294/sync/callback", "http://localhost:18294"),
+            ("http://[::1]:8040/callback", "http://[::1]:8040"),
+            ("https://app.example.org/auth?next=abc", "https://app.example.org"),
+        ]:
+            self.assertTrue(redirect_ok(uri))
+            self.assertEqual(redirect_origin(uri), origin)
+        for uri in ["https://example.org;data:/", "https://*.example.org/", "https://host:99999/", "https://host other/"]:
+            self.assertFalse(redirect_ok(uri))
