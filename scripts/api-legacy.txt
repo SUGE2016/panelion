@@ -1,6 +1,7 @@
 product-path DELETE /app
 product-path DELETE /app/event
 product-path DELETE /pages
+product-path DELETE /settings/shell-embeds/{id}
 product-path DELETE /theme
 product-path DELETE /widgetGroups
 product-path DELETE /widgets
@@ -27,6 +28,7 @@ product-path GET /pages/{pageId}
 product-path GET /pages/{pageId}/panels/{panelId}
 product-path GET /panels
 product-path GET /realtime/stream
+product-path GET /settings/shell-embeds
 product-path GET /theme
 product-path GET /user/detail
 product-path GET /widgetGroups
@@ -52,6 +54,7 @@ product-path POST /panelsForPage/{panel-id}/insert
 product-path POST /panelsForPage/{panel-id}/merge
 product-path POST /panelsForPage/{panel-id}/remove
 product-path POST /panelsForPage/{panel-id}/split
+product-path POST /settings/shell-embeds
 product-path POST /theme
 product-path POST /widgetGroups
 product-path POST /widgets
@@ -65,6 +68,8 @@ product-path PUT /file
 product-path PUT /file/upload
 product-path PUT /pages
 product-path PUT /pages/recover
+product-path PUT /settings/shell-embeds
+product-path PUT /settings/shell-embeds/{id}
 product-path PUT /theme
 product-path PUT /widgetGroups
 product-path PUT /widgets
@@ -95,9 +100,11 @@ product-query GET /pages appId
 product-query GET /pages disableSelect
 product-query GET /pages isRemove
 product-query GET /panels idType
+product-query GET /settings/shell-embeds visibleOnly
 product-query GET /theme isRemoved
 product-query GET /user/detail userID
 product-query PUT /app appId
+product-query PUT /app expectedVersion
 product-query PUT /file fileType
 product-query PUT /file/upload fileType
 product-query PUT /pages pageId
