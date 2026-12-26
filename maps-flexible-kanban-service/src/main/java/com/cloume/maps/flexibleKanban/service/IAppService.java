@@ -26,7 +26,7 @@ public interface IAppService extends IBaseService<App> {
 
     List<PanelWidgetRelation> findAllWidgetByPanelId(String id);
 
-    RestResponse<?> updateApp(String appId, App body);
+    RestResponse<?> updateApp(String appId, App body, Long expectedVersion);
 
     void deleteAppVoResult(String appId);
 

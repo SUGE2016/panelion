@@ -115,12 +115,13 @@ public class AppController {
 
     @PutMapping("")
     @ApiOperation(value = "修改app")
-    public RestResponse<?> updateApp(@ApiParam(value = "id") @RequestParam String appId, @ApiParam(value = "app参数") @RequestBody App body) {
+    public RestResponse<?> updateApp(@ApiParam(value = "id") @RequestParam String appId, @ApiParam(value = "app参数") @RequestBody App body,
+                                     @RequestParam(required = false) Long expectedVersion) {
         if (null == appId || appId.isEmpty()) {
             log.warn("无效参数.,appId={}", appId);
             return RestResponse.bad(-402, "无效参数", null);
         }
-        return appService.updateApp(appId, body);
+        return appService.updateApp(appId, body, expectedVersion);
     }
 
     @GetMapping("/list")

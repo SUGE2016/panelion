@@ -43,6 +43,7 @@ def main():
 
     run([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"], ROOT / "hqit-IdP-OIDC")
 
+    run(["node", "build/pack/check-boundary.js"], ROOT / "maps-flexible-kanban-widgets")
     run(["node", "--test", "tests/state.test.cjs"], ROOT / "maps-flexible-kanban-widgets")
     with tempfile.TemporaryDirectory(prefix="kanban-desktop-tests-") as directory:
         binary = str(Path(directory) / "config-path-tests")

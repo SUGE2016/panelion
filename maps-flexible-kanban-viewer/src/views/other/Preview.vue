@@ -6,8 +6,8 @@
       <div v-for="divitem in hiddenVirtualPanels(treedata)" :key="'hub-' + divitem.id" class="page-level-hidden">
         <Preview v-if="divitem.children && divitem.children.length" :treedata="divitem" :pagestyle="pagestyle" @init="init" :widgetstate="widgetstate" :MQState="MQState" :MQCount="MQCount" />
         <template v-else>
-          <AsyncComponent v-for="(comitem, index) in (divitem.components || [])" :key="index"
-            :id="comitem.id" :pageId="divitem.pageId" :ref="comitem.id" :url="comitem.src"
+          <AsyncComponent v-for="(comitem, index) in (divitem.components || [])" :key="comitem.id || index"
+            :id="comitem.id" :pageId="divitem.pageId" :ref="comitem.id" :url="comitem.src" :revision="comitem.version"
             :name="comitem.componentName" :listen="comitem.listen" :listenEvent="comitem.listenEvent || comitem.listen" :emits="comitem.emits" :listens="comitem.listens" @init="init" :widgetstate="widgetstate"
             :MQState="MQState" :MQCount="MQCount" />
         </template>
@@ -20,9 +20,9 @@
         <template v-else>
           <div class="panel-chrome" :class="panelChromeClass(divitem)" :style="panelChromeStyle(divitem)"></div>
           <div v-if="isEmptyLeaf(divitem)" class="panel-empty" :style="emptyLeafStyle(divitem)">{{ emptyLeafText(divitem) }}</div>
-          <div v-for="(comitem, index) in divitem.components" :key="index"
+          <div v-for="(comitem, index) in divitem.components" :key="comitem.id || index"
             :style="getstylestr(comitem.styles, divitem.styles, null, comitem.properties, comitem.id)">
-            <AsyncComponent :id="comitem.id" :pageId="divitem.pageId" :ref="comitem.id" :url="comitem.src"
+            <AsyncComponent :id="comitem.id" :pageId="divitem.pageId" :ref="comitem.id" :url="comitem.src" :revision="comitem.version"
               :name="comitem.componentName" :listen="comitem.listen" :listenEvent="comitem.listenEvent || comitem.listen" :emits="comitem.emits" :listens="comitem.listens" @init="init" :widgetstate="widgetstate"
               :MQState="MQState" :MQCount="MQCount"></AsyncComponent>
           </div>
@@ -32,9 +32,9 @@
     <template v-else>
       <div class="panel-chrome" :class="panelChromeClass(treedata)" :style="panelChromeStyle(treedata)"></div>
       <div v-if="isEmptyLeaf(treedata)" class="panel-empty" :style="emptyLeafStyle(treedata)">{{ emptyLeafText(treedata) }}</div>
-      <div v-for="(comitem, index) in treedata.components" :key="index"
+      <div v-for="(comitem, index) in treedata.components" :key="comitem.id || index"
         :style="getstylestr(comitem.styles, treedata.styles, null, comitem.properties, comitem.id)">
-        <AsyncComponent :id="comitem.id" :pageId="treedata.pageId" :ref="comitem.id" :url="comitem.src"
+        <AsyncComponent :id="comitem.id" :pageId="treedata.pageId" :ref="comitem.id" :url="comitem.src" :revision="comitem.version"
           :name="comitem.componentName" :listen="comitem.listen" :listenEvent="comitem.listenEvent || comitem.listen" :emits="comitem.emits" :listens="comitem.listens" @init="init" :widgetstate="widgetstate"
           :MQState="MQState" :MQCount="MQCount"></AsyncComponent>
       </div>
