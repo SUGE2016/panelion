@@ -430,9 +430,9 @@ def main():
                         with urllib.request.urlopen(request, timeout=30) as response:
                             assert response.status == 204
 
-                    def manifest():
+                    def manifest(target="double"):
                         request = urllib.request.Request(
-                            f"http://127.0.0.1:{port}/panelion/execute/manifest?handler=double",
+                            f"http://127.0.0.1:{port}/panelion/execute/manifest?handler={target}",
                             headers={"Authorization": "Bearer " + ingress},
                         )
                         for _ in range(100):
@@ -479,8 +479,8 @@ def main():
                         },
                     }
 
-                    def pin():
-                        contract["workflowRevision"] = manifest()
+                    def pin(target="double"):
+                        contract["workflowRevision"] = manifest(target)
                         call(
                             "/app/event",
                             "POST",
@@ -556,6 +556,43 @@ def main():
                     result(sub, receipt, 21)
                     print(
                         "PASS: real deployment digest, invalid input, code drift rejection and explicit re-pin/publish recovery",
+                        flush=True,
+                    )
+
+                    # Two UUID entries share the tab and the reply node, but not grants or code.
+                    triple = "11111111-1111-4111-8111-111111111111"
+                    plus_one = "22222222-2222-4222-8222-222222222222"
+                    event["handlerId"] = triple
+                    exported_nodes.extend(
+                        [
+                            dict(event, id="second", handlerId=plus_one, wires=[["increment"]]),
+                            {
+                                "id": "increment",
+                                "z": "double",
+                                "type": "function",
+                                "func": "msg.payload={value:msg.payload.quantity+1};return msg;",
+                                "outputs": 1,
+                                "wires": [["reply"]],
+                            },
+                        ]
+                    )
+                    deploy(exported_nodes)
+                    manifest(triple)
+                    assert not catalog(app)  # The old tab grant cannot authorize either entry.
+                    call(
+                        "/api/access/apps/" + app["id"] + "/handler-grants",
+                        "PUT",
+                        [triple, plus_one],
+                    )
+                    call(other_grants, "PUT", [plus_one])
+                    assert catalog(app) == {triple, plus_one} and catalog(other) == {plus_one}
+                    for handler_id, expected in [(triple, 21), (plus_one, 8)]:
+                        sub = pin(handler_id)
+                        status, receipt = execute(sub, handler_id)
+                        assert status == 202, (status, receipt)
+                        result(sub, receipt, expected)
+                    print(
+                        "PASS: same-tab Event UUIDs, independent grants and shared Reply",
                         flush=True,
                     )
                 finally:
