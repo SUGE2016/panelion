@@ -16,14 +16,11 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 
 import jakarta.annotation.PostConstruct;
 
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.*;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.*;
@@ -46,18 +43,8 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
     private final JdbcTemplate jdbc;
     private final JdbcReplyStore store;
     final ReplyRouter router;
-    private final RestTemplate http;
     private final ObjectMapper canonical =
             new ObjectMapper().enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
-
-    @Value("${kanban.workflow.routing.engine-user:nodered}")
-    private String engineUser;
-
-    @Value("${kanban.workflow.nodered.start-url:}")
-    private String startUrl;
-
-    @Value("${kanban.workflow.nodered.token:}")
-    private String startToken;
 
     public ScopedWorkflowService(
             AppAccess access,
@@ -83,19 +70,6 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
         this.jwt = jwt;
         this.denylist = denylist;
         this.jdbc = jdbc;
-        var factory =
-                new org.springframework.http.client.SimpleClientHttpRequestFactory() {
-                    @Override
-                    protected void prepareConnection(
-                            java.net.HttpURLConnection connection, String method)
-                            throws java.io.IOException {
-                        super.prepareConnection(connection, method);
-                        connection.setInstanceFollowRedirects(false);
-                    }
-                };
-        factory.setConnectTimeout(5000);
-        factory.setReadTimeout(10000);
-        this.http = new RestTemplate(factory);
         store = new JdbcReplyStore(source);
         router =
                 new ReplyRouter(
@@ -294,7 +268,7 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
     public record Start(
             String subscriptionId, String bindingId, String clientRequestId, JSONObject data) {}
 
-    public synchronized Map<String, Object> start(Identity actor, Start input) {
+    public Map<String, Object> start(Identity actor, Start input) {
         requireId(input.clientRequestId());
         Subscription sub = subscription(actor, input.subscriptionId());
         PageRouteClient binding =
@@ -336,52 +310,7 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
         }
         var catalog = handlers.catalog();
         var handler = catalog.require(scope, binding.getHandler());
-        if (!"workflow".equals(handler.getExec()))
-            throw error(HttpStatus.NOT_FOUND, "Workflow handler unavailable");
-        if (startUrl == null || startUrl.isBlank() || users.findByUserName(engineUser) == null)
-            throw error(
-                    HttpStatus.SERVICE_UNAVAILABLE,
-                    "Configure workflow endpoint and engine account");
-        URI uri = URI.create(startUrl);
-        if (!Set.of("http", "https").contains(uri.getScheme())
-                || uri.getUserInfo() != null
-                || uri.getRawQuery() != null
-                || uri.getFragment() != null)
-            throw error(HttpStatus.SERVICE_UNAVAILABLE, "Invalid configured workflow endpoint");
-        String workflowRevision = config == null ? null : config.getString("workflowRevision");
-        if (workflowRevision != null) {
-            HttpHeaders manifestHeaders = new HttpHeaders();
-            if (startToken != null && !startToken.isBlank())
-                manifestHeaders.setBearerAuth(startToken);
-            String actual;
-            try {
-                String manifestUrl =
-                        startUrl
-                                + "/manifest?handler="
-                                + java.net.URLEncoder.encode(
-                                        handler.executionTarget(), StandardCharsets.UTF_8);
-                JSONObject manifest =
-                        http.execute(
-                                manifestUrl,
-                                HttpMethod.GET,
-                                request -> request.getHeaders().putAll(manifestHeaders),
-                                response -> {
-                                    if (!response.getStatusCode().is2xxSuccessful())
-                                        throw new java.io.IOException("Manifest unavailable");
-                                    byte[] bytes = response.getBody().readNBytes(4097);
-                                    if (bytes.length > 4096)
-                                        throw new java.io.IOException("Manifest too large");
-                                    return JSON.parseObject(
-                                            new String(bytes, StandardCharsets.UTF_8));
-                                });
-                actual = manifest.getString("revision");
-            } catch (RuntimeException unavailable) {
-                throw error(HttpStatus.SERVICE_UNAVAILABLE, "Workflow manifest unavailable");
-            }
-            if (!workflowRevision.equals(actual))
-                throw error(
-                        HttpStatus.CONFLICT, "Workflow deployment changed; verify and republish");
-        }
+        var prepared = catalog.prepare(handler, config);
         Instant deadline = Instant.now().plusSeconds(300);
         if (deadline.isAfter(sub.expiresAt())) deadline = sub.expiresAt();
         RequestContext context =
@@ -400,8 +329,10 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
                         catalog.grant(scope, handler));
         ReplyRouter.Dispatch dispatch;
         try {
-            dispatch = router.register(context, engineUser);
+            // Only the owner of the unique request ID can invoke an adapter.
+            dispatch = router.register(context, prepared.identity());
         } catch (ReplyRouter.Rejected conflict) {
+            if (conflict.code() != ReplyRouter.Code.CONFLICT) throw conflict;
             previous = store.findRequest(requestId);
             if (previous != null && previous.inputDigest().equals(fingerprint))
                 return receipt(previous);
@@ -411,43 +342,32 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
                 "INSERT INTO workflow_dispatch(execution_id,state) VALUES(?,?)",
                 context.executionId(),
                 "dispatching");
-        JSONObject payload = new JSONObject();
-        payload.put("contractVersion", "2");
-        payload.put("workflowRevision", workflowRevision);
-        payload.put("handler", handler.executionTarget());
-        payload.put(
-                "source",
-                Map.of(
-                        "appId",
-                        source.appId(),
-                        "pageId",
-                        source.pageId(),
-                        "widgetId",
-                        source.widgetId(),
-                        "revision",
-                        source.revision(),
-                        "bindingId",
-                        binding.getId()));
-        payload.put("executionId", context.executionId());
-        payload.put("requestId", context.requestId());
-        payload.put("data", data);
-        payload.put("callbackKey", dispatch.capability());
-        payload.put("outputs", resolved.outputs().keySet());
-        payload.put("deadline", context.deadline().toString());
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        if (startToken != null && !startToken.isBlank()) headers.setBearerAuth(startToken);
         try {
-            http.postForEntity(
-                    startUrl, new HttpEntity<>(payload.toJSONString(), headers), String.class);
+            prepared.dispatch()
+                    .send(
+                            context,
+                            data,
+                            dispatch,
+                            result ->
+                                    router.accept(
+                                            context.executionId(),
+                                            prepared.identity(),
+                                            dispatch.capability(),
+                                            result));
             jdbc.update(
                     "UPDATE workflow_dispatch SET state='accepted' WHERE execution_id=?",
                     context.executionId());
-        } catch (org.springframework.web.client.HttpClientErrorException.Conflict drift) {
+        } catch (ReplyRouter.Rejected invalid) {
+            jdbc.update(
+                    "UPDATE workflow_dispatch SET state=? WHERE execution_id=?",
+                    "error:" + invalid.code(),
+                    context.executionId());
+            throw invalid;
+        } catch (ResponseStatusException rejected) {
             jdbc.update(
                     "UPDATE workflow_dispatch SET state='rejected' WHERE execution_id=?",
                     context.executionId());
-            throw error(HttpStatus.CONFLICT, "Workflow deployment changed; verify and republish");
+            throw rejected;
         } catch (RuntimeException failed) {
             jdbc.update(
                     "UPDATE workflow_dispatch SET state='unknown' WHERE execution_id=?",
@@ -463,6 +383,8 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
                         String.class,
                         context.executionId());
         String state = states.size() == 1 ? states.get(0) : "unknown";
+        if (state.startsWith("error:"))
+            throw new ReplyRouter.Rejected(ReplyRouter.Code.valueOf(state.substring(6)));
         if (state.equals("rejected"))
             throw error(HttpStatus.CONFLICT, "Workflow deployment changed; verify and republish");
         return Map.of(

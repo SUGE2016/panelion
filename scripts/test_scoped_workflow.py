@@ -91,6 +91,7 @@ def main():
                     "src": "/probe.js",
                     "propertiesString": "{}",
                     "metaString": "{}",
+                    "eventsString": json.dumps({"listens": [{"name": "calculated"}]}),
                 },
             )
             apps, pages, bindings = [], [], []
@@ -163,7 +164,35 @@ def main():
                         },
                     },
                 )
+                if index == 0:
+                    # Migrate one draft to catalog schemas. Keep the other binding in the old format.
+                    config = binding["data"]
+                    tab["inputSchema"] = config.pop("inputSchema")
+                    tab["outputSchemas"] = config.pop("outputSchemas")
+                    entry = call(access + "/handlers")[0]
+                    assert entry["inputs"] == ["quantity"] and entry["outputs"] == ["calculated"]
+                    assert entry["inputSchema"] == tab["inputSchema"]
+                    for bad in ({}, {"quantity": "outside-this-page"}):
+                        config["inputs"] = bad
+                        call("/app/event", "POST", binding)
+                        call("/app/publishApp", "POST", {"id": app["id"]}, status=422)
+                    config["inputs"] = {"quantity": instance["id"]}
+                    for bad in ({"other": instance["id"]}, {"calculated": "outside-this-page"}):
+                        config["outputs"] = bad
+                        call("/app/event", "POST", binding)
+                        call("/app/publishApp", "POST", {"id": app["id"]}, status=422)
+                    config["outputs"] = {"calculated": instance["id"]}
+                    call("/app/event", "POST", binding)
+                else:
+                    tab.pop("inputSchema")
+                    tab.pop("outputSchemas")
                 call("/app/publishApp", "POST", {"id": app["id"]})
+                if index == 0:
+                    path = "/app/event?appId=" + app["id"] + "&pageId=" + page["id"]
+                    assert "inputSchema" not in call(path)[0]["data"]
+                    frozen = call(path + "&published=true")[0]["data"]
+                    assert frozen["outputSchemas"] == tab["outputSchemas"]
+                    assert frozen["inputSchema"] == tab["inputSchema"]
                 app.update(isRelease=True, homeUrl=page["id"])
                 call("/app?appId=" + app["id"], "PUT", app)
                 apps.append(app)
@@ -273,6 +302,12 @@ def main():
             call("/api/access/apps/" + apps[0]["id"] + "/grants/alice", "PUT", ["read", "execute"])
             targets = base + "/targets?appId=" + apps[0]["id"] + "&pageId=" + pages[0]["id"]
             published = call(targets)
+            start(alice, a, status=409)
+            tab.update(inputSchema=frozen["inputSchema"], outputSchemas=frozen["outputSchemas"])
+            tab["inputSchema"]["properties"]["quantity"]["minimum"] = 8
+            start(alice, a, status=409)
+            tab["inputSchema"]["properties"]["quantity"]["minimum"] = 1
+            assert not manifests and not captured
             for entries, status in (([], 404), ([tab, tab], 409)):
                 flows[:] = entries
                 call("/app/publishApp", "POST", {"id": apps[0]["id"]}, status=status)
@@ -507,8 +542,15 @@ def main():
                 "$ref": "https://invalid.example/schema",
             }
             call("/app/event", "POST", draft)
-            status, failed = service.call("/app/publishApp", "POST", {"id": apps[0]["id"]}, admin)
+            call("/app/publishApp", "POST", {"id": apps[0]["id"]}, status=422)
+            legacy = call("/app/event?appId=" + apps[1]["id"] + "&pageId=" + pages[1]["id"])[0]
+            legacy["data"]["inputSchema"] = draft["data"]["inputSchema"]
+            tab.pop("inputSchema")
+            tab.pop("outputSchemas")
+            call("/app/event", "POST", legacy)
+            status, failed = service.call("/app/publishApp", "POST", {"id": apps[1]["id"]}, admin)
             assert status == 200 and failed["code"] != 0, (status, failed)
+            tab.update(inputSchema=frozen["inputSchema"], outputSchemas=frozen["outputSchemas"])
             assert (
                 call(base + "/targets?appId=" + apps[0]["id"] + "&pageId=" + pages[0]["id"])
                 == old_targets

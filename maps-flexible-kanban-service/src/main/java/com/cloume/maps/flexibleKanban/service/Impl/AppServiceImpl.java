@@ -136,7 +136,8 @@ public class AppServiceImpl implements IAppService {
         try {
             App app = appRepository.getOne(appId);
             var scope = appAccess.handlerScope(appId);
-            var handlers = new java.util.LinkedHashSet<String>();
+            HandlerRegistry.Catalog handlers = null;
+            Map<String, String> snapshots = new HashMap<>();
             // Validate every contract before changing the published snapshot or release version.
             List<MapsPage> mapsPageList = pageRepository.findAllByAppId(appId);
             Map<String, List<PageRoute>> routes = new HashMap<>();
@@ -151,8 +152,9 @@ public class AppServiceImpl implements IAppService {
                     instances.put(panel.getId(), items);
                     if (!Boolean.TRUE.equals(panel.getIsRemoved())) rows.addAll(items);
                 }
+                var ports = new LocalInputs(id -> widgetRepository.findById(id).orElse(null));
                 try {
-                    new LocalInputs(id -> widgetRepository.findById(id).orElse(null)).validate(rows, scope);
+                    ports.validate(rows, scope);
                 } catch (IllegalArgumentException invalid) {
                     return RestResponse.bad(-400, invalid.getMessage());
                 }
@@ -160,13 +162,18 @@ public class AppServiceImpl implements IAppService {
                 routes.put(page.getId(), pageRoutes);
                 for (PageRoute route : pageRoutes) {
                     if (Boolean.TRUE.equals(route.getIsRemoved())) continue;
+                    var config = JSON.parseObject(route.getDataString());
                     if (!Boolean.FALSE.equals(route.getEnabled())) {
-                        handlers.add(route.getHandler());
+                        if (handlers == null) handlers = handlerRegistry.catalog();
+                        var handler = handlers.require(scope, route.getHandler());
+                        if (handler.hasContract()) {
+                            snapshots.put(route.getId(), ports.snapshot(handler, config));
+                            continue;
+                        }
                     }
-                    com.cloume.maps.flexibleKanban.workflow.routing.WorkflowSchema.contract(JSON.parseObject(route.getDataString()));
+                    com.cloume.maps.flexibleKanban.workflow.routing.WorkflowSchema.contract(config);
                 }
             }
-            handlerRegistry.requireRegistered(handlers, scope);
             app.setIsNewVersion(false);
             Integer version = app.getReleaseVersion() == null ? 0 : app.getReleaseVersion();
             app.setReleaseVersion(version + 1);
@@ -186,6 +193,7 @@ public class AppServiceImpl implements IAppService {
                         PageRouteClient pageRoutevo = new PageRouteClient();
                         BeanUtils.copyProperties(pageRoute, pageRoutevo);
                         pageRoutevo.setFromPageId(pageRoute.getPageId());
+                        if (snapshots.containsKey(pageRoute.getId())) pageRoutevo.setDataString(snapshots.get(pageRoute.getId()));
                         pageRouteClientRepository.save(pageRoutevo);
                     }
                 }

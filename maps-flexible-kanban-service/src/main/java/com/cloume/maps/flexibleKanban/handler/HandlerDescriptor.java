@@ -1,6 +1,8 @@
 package com.cloume.maps.flexibleKanban.handler;
 
 import com.alibaba.fastjson.JSONObject;
+import com.cloume.maps.flexibleKanban.workflow.routing.WorkflowSchema;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -14,6 +16,10 @@ public class HandlerDescriptor {
     private String namespace;
     private String target;
     private List<String> aliases;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private JSONObject inputSchema;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private JSONObject outputSchemas;
     private String name;
     private String title;
     private String source;
@@ -55,8 +61,53 @@ public class HandlerDescriptor {
         d.args = namesOf(item.get("args"));
         d.inputs = namesOf(item.get("inputs"));
         d.outputs = namesOf(item.get("outputs"));
+        d.inputSchema = schemaObject(item, "inputSchema");
+        d.outputSchemas = schemaObject(item, "outputSchemas");
         return d;
     }
+
+    private static JSONObject schemaObject(JSONObject item, String key) {
+        if (!item.containsKey(key)) return null;
+        if (item.get(key) instanceof JSONObject schema) return schema;
+        throw new IllegalArgumentException("Invalid handler " + key);
+    }
+
+    void validateContract() {
+        if (inputSchema != null) {
+            WorkflowSchema.schema(inputSchema);
+            JSONObject properties = inputSchema.getJSONObject("properties");
+            inputs = properties == null ? List.of() : List.copyOf(properties.keySet());
+            if (inputSchema.get("required") instanceof List<?> keys && !inputs.containsAll(keys))
+                throw new IllegalArgumentException("Unknown required input");
+        }
+        if (outputSchemas != null) {
+            if (outputSchemas.isEmpty() || outputSchemas.size() > 64 || outputSchemas.keySet().stream().anyMatch(String::isBlank))
+                throw new IllegalArgumentException("Invalid handler outputs");
+            outputSchemas.values().forEach(WorkflowSchema::schema);
+            outputs = List.copyOf(outputSchemas.keySet());
+        }
+    }
+
+    public boolean hasContract() {
+        return inputSchema != null || outputSchemas != null;
+    }
+
+    public boolean matchesSnapshot(JSONObject config) {
+        if (config == null) return !hasContract();
+        return (!config.containsKey("handlerContract") || contractIdentity().equals(config.get("handlerContract")))
+                && (inputSchema == null || inputSchema.equals(config.get("inputSchema")))
+                && (outputSchemas == null || outputSchemas.equals(config.get("outputSchemas")));
+    }
+
+    public JSONObject contractIdentity() {
+        return new JSONObject(java.util.Map.of("id", getId(), "input", inputSchema != null,
+                "output", outputSchemas != null));
+    }
+
+    public JSONObject getInputSchema() { return inputSchema; }
+    public void setInputSchema(JSONObject schema) { inputSchema = schema; }
+    public JSONObject getOutputSchemas() { return outputSchemas; }
+    public void setOutputSchemas(JSONObject schemas) { outputSchemas = schemas; }
 
     static List<String> namesOf(Object raw) {
         List<String> out = new ArrayList<String>();

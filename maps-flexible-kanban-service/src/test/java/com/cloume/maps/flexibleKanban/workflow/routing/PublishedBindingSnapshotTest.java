@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.cloume.maps.flexibleKanban.dao.*;
+import com.cloume.maps.flexibleKanban.handler.HandlerDescriptor;
 import com.cloume.maps.flexibleKanban.handler.HandlerRegistry;
 import com.cloume.maps.flexibleKanban.model.*;
 import com.cloume.maps.flexibleKanban.model.client.*;
@@ -26,6 +27,10 @@ class PublishedBindingSnapshotTest {
                 .thenReturn(new AppAccess.HandlerScope(false, java.util.Set.of("double-quantity")));
         ReflectionTestUtils.setField(service, "appAccess", access);
         HandlerRegistry registry = mock(HandlerRegistry.class);
+        HandlerRegistry.Catalog catalog = mock(HandlerRegistry.Catalog.class);
+        when(registry.catalog()).thenReturn(catalog);
+        when(catalog.require(access.handlerScope("app"), "double-quantity"))
+                .thenReturn(HandlerDescriptor.workflow("double-quantity", "Double"));
         ReflectionTestUtils.setField(service, "handlerRegistry", registry);
         AppRepository apps = mock(AppRepository.class);
         AppClientRepository publishedApps = mock(AppClientRepository.class);
@@ -62,8 +67,7 @@ class PublishedBindingSnapshotTest {
         when(routes.findAllByAppIdAndPageId("app", "page")).thenReturn(List.of(binding));
         when(panels.findAllByPageId("page")).thenReturn(List.of());
         service.publishApp("app");
-        verify(registry)
-                .requireRegistered(java.util.Set.of("double-quantity"), access.handlerScope("app"));
+        verify(registry).catalog();
         verify(routes).findAllByAppIdAndPageId("app", "page");
         ArgumentCaptor<PageRouteClient> saved = ArgumentCaptor.forClass(PageRouteClient.class);
         verify(publishedRoutes).save(saved.capture());
