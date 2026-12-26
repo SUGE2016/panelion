@@ -45,7 +45,7 @@ const declared = {};
 const valuesByHost = new WeakMap();
 
 function nameSet(list) {
-  const set = {};
+  const set = Object.create(null);
   (Array.isArray(list) ? list : []).forEach((item) => {
     const n = item && typeof item === "object" ? item.name : item;
     if (n) set[String(n)] = true;
@@ -53,12 +53,109 @@ function nameSet(list) {
   return set;
 }
 
+// Page-local inputs use the widget's existing on/off port handlers. They are
+// independent of pageEvent: no handler name is reserved in the workflow catalog.
+function localInputs(config, ports, emits) {
+  const inputs = new Map();
+  for (const item of Array.isArray(config) ? config : []) {
+    if (!item || !ports[item.port] || emits[item.port] || !isHostEvent(item.port)) continue;
+    if (typeof item.source !== "string" || !item.source || !isHostEvent(item.event)) continue;
+    if (item.mode !== "value" && item.mode !== "signal") continue;
+    if (item.replay !== undefined && typeof item.replay !== "boolean") continue;
+    if (item.mode === "signal" && item.replay) continue;
+    // Ambiguous writers on one input must not depend on configuration order.
+    inputs.set(item.port, inputs.has(item.port) ? null : { ...item, handlers: new Set() });
+  }
+  return inputs;
+}
+
+function localSource(target, input) {
+  if (!Object.prototype.hasOwnProperty.call(declared, input.source)) return null;
+  const source = declared[input.source];
+  if (!target.pageId || source === target || !source || source.pageId !== target.pageId) return null;
+  return source.emits[input.event] ? source : null;
+}
+
+function localSnapshot(value) {
+  if (value === undefined || typeof value === "function") return undefined;
+  try {
+    return JSON.stringify({ value });
+  } catch (error) {
+    return undefined;
+  }
+}
+
+function localDispatcher() {
+  let assigning = false;
+  const active = new Set();
+
+  function deliver(fn, snapshot) {
+    const previous = assigning;
+    assigning = snapshot !== undefined;
+    try {
+      fn(assigning ? JSON.parse(snapshot) : {});
+    } catch (error) {
+      console.warn("[widgetHost] local input failed", error);
+    } finally {
+      assigning = previous;
+    }
+  }
+
+  function subscribe(event, fn, remove) {
+    if (!event || !event.id) return;
+    const target = declared[event.id];
+    const input = target && target.inputs.get(event.name);
+    if (!input) return;
+    if (remove) {
+      if (fn) input.handlers.delete(fn);
+      else input.handlers.clear();
+      return;
+    }
+    if (typeof fn !== "function" || input.handlers.has(fn)) return;
+    input.handlers.add(fn);
+    const source = localSource(target, input);
+    if (!source || input.mode !== "value" || input.replay !== true) return;
+    const snapshot = source.committed.get(input.event);
+    if (snapshot !== undefined) deliver(fn, snapshot);
+  }
+
+  function dispatch(event, source, payload) {
+    if (!source.pageId) return;
+    const snapshot = localSnapshot(payload === undefined ? source.value : payload);
+    source.committed.set(event.name, snapshot);
+    active.add(source);
+    try {
+      for (const target of Object.values(declared)) {
+        for (const input of target.inputs.values()) {
+          if (!input || input.event !== event.name || localSource(target, input) !== source) continue;
+          if (input.mode === "value" && snapshot === undefined) continue;
+          for (const fn of Array.from(input.handlers)) {
+            if (input.handlers.has(fn)) deliver(fn, input.mode === "value" ? snapshot : undefined);
+          }
+        }
+      }
+    } finally {
+      active.delete(source);
+    }
+  }
+
+  return { subscribe, dispatch, blocked: (source) => assigning || active.has(source) };
+}
+
 export function registerWidget(id, decl) {
   if (!id) return;
   const d = decl || {};
-  declared[id] = {
-    emits: nameSet(d.emits),
+  const emits = nameSet(d.emits);
+  const registration = {
+    emits,
+    pageId: d.pageId,
+    committed: new Map(),
+    inputs: localInputs(d.localInputs, nameSet(d.listens), emits),
     listens: Array.isArray(d.listens) && d.listens.length > 0,
+  };
+  declared[id] = registration;
+  return () => {
+    if (declared[id] === registration) unregisterWidget(id);
   };
 }
 
@@ -79,6 +176,7 @@ function refuse(id, what) {
 
 export function installHost({ Vue, store, widget, bus, runtimeBase }) {
   const values = {};
+  const local = localDispatcher();
   const listenByName = {};
   const listenByWidget = {};
   const listenPortByWidget = {};
@@ -179,6 +277,7 @@ export function installHost({ Vue, store, widget, bus, runtimeBase }) {
     },
     setValue(id, value) {
       if (id) values[id] = value;
+      if (declared[id]) declared[id].value = value;
     },
     getValue(id) {
       return id ? values[id] : undefined;
@@ -218,6 +317,8 @@ export function installHost({ Vue, store, widget, bus, runtimeBase }) {
       const d = declared[event.id];
       if (!d) return refuse(event.id, `emit ${event.name} 未登记`);
       if (!d.emits[event.name]) return refuse(event.id, `emit ${event.name}`);
+      if (local.blocked(d)) return;
+      local.dispatch(event, d, event.payload !== undefined ? event.payload : payload);
       const key = busKey(event);
       if (key && bus && bus.$emit) bus.$emit(key, event.payload !== undefined ? event.payload : payload);
       const binding = pageBinding(event.id, event.name);
@@ -232,10 +333,12 @@ export function installHost({ Vue, store, widget, bus, runtimeBase }) {
     on(event, fn) {
       const key = typeof event === "string" ? event : busKey(event);
       if (key && bus && bus.$on) bus.$on(key, fn);
+      local.subscribe(event, fn, false);
     },
     off(event, fn) {
       const key = typeof event === "string" ? event : busKey(event);
       if (key && bus && bus.$off) bus.$off(key, fn);
+      local.subscribe(event, fn, true);
     },
   };
   // 冻结：元件不能往 host 上挂东西、也不能改写口子；能用的就是上面这几个

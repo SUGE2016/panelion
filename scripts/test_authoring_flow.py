@@ -109,6 +109,12 @@ def main():
                     "groupName": group["name"],
                     "src": src,
                     "propertiesString": "{}",
+                    "eventsString": json.dumps(
+                        {
+                            "emits": [{"name": "change"}],
+                            "listens": [{"name": "in"}, {"name": "change"}],
+                        }
+                    ),
                     "metaString": json.dumps(
                         {
                             "format": "custom-element",
@@ -165,9 +171,79 @@ def main():
                 },
             )
             assert client.events(app["id"], page["id"])
+            background = next(
+                item["id"]
+                for item in client.panels(page["id"])
+                if (item.get("extensions") or {}).get("isVirtual")
+            )
+            target = call(
+                "POST",
+                "/widgets",
+                data={
+                    "widgetId": catalog["id"],
+                    "panelId": background,
+                    "index": 0,
+                    "data": {},
+                },
+            )
+            rule = {
+                "source": placed["id"],
+                "event": "change",
+                "port": "in",
+                "mode": "value",
+                "replay": True,
+            }
+
+            def configure(rules, target=target, background=background):
+                client.api(
+                    "PUT",
+                    "/widgets",
+                    data={
+                        "widgetId": target["id"],
+                        "panelId": background,
+                        "index": 0,
+                        "data": {"localInputs": rules},
+                    },
+                )
+
+            configure([rule])
             app.update(homeUrl=page["id"])
             call("PUT", "/app", {"appId": app["id"]}, app)
             call("POST", "/app/publishApp", data={"id": app["id"]})
+
+            def published_inputs(page_id=page["id"], widget_id=target["id"]):
+                slots = client.api(
+                    "GET", "/panels", {"type": "1", "id": page_id, "idType": "page", "view": "list"}
+                )
+                return next(
+                    widget["localInputs"]
+                    for slot in slots
+                    for widget in slot.get("components", [])
+                    if widget["id"] == widget_id
+                )
+
+            assert published_inputs() == [rule]
+            if mode == "api":
+                for invalid in [
+                    [dict(rule, source="absent")],
+                    [dict(rule, source=target["id"])],
+                    [dict(rule, event="unknown")],
+                    [dict(rule, port="unknown")],
+                    [dict(rule, port="change")],
+                    [rule, rule],
+                    [dict(rule, mode="signal")],
+                    [dict(rule, mode="invalid")],
+                    [dict(rule, replay="true")],
+                ]:
+                    configure(invalid)
+                    _, body = service.call("/app/publishApp", "POST", {"id": app["id"]}, token)
+                    assert body["code"] == -400, (invalid, body)
+                assert published_inputs() == [rule]
+                signal = dict(rule, mode="signal", replay=False)
+                configure([signal])
+                client.publish(app["id"])
+                assert published_inputs() == [signal]
+                configure([rule])
             app.update(isRelease=True)
             call("PUT", "/app", {"appId": app["id"]}, app)
             released = call(
