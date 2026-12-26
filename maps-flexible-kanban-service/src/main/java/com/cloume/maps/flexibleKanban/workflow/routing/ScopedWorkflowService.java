@@ -28,8 +28,6 @@ import java.security.MessageDigest;
 import java.time.*;
 import java.util.*;
 
-import javax.sql.DataSource;
-
 @Service
 public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
     private final AppAccess access;
@@ -68,7 +66,7 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
             JwtUtil jwt,
             AccessTokenDenylist denylist,
             JdbcTemplate jdbc,
-            DataSource source) {
+            JdbcReplyStore store) {
         this.access = access;
         this.apps = apps;
         this.pages = pages;
@@ -92,7 +90,7 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
         factory.setConnectTimeout(5000);
         factory.setReadTimeout(10000);
         this.http = new RestTemplate(factory);
-        store = new JdbcReplyStore(source);
+        this.store = store;
         router =
                 new ReplyRouter(
                         store,
