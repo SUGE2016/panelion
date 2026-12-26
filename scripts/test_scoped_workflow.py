@@ -1,5 +1,6 @@
 """Real HTTP and raw SSE authorization tests for scoped workflow replies."""
 
+from concurrent.futures import ThreadPoolExecutor
 import json
 import threading
 import urllib.request
@@ -14,8 +15,20 @@ def main():
     redirect_manifest = [False]
     leaked = []
 
+    waiting = threading.Event()
+    release = threading.Event()
+    pause = []
+
+    def pause_first(phase):
+        # Only the first matching engine call pauses. Other requests must proceed.
+        if pause and pause[0] == phase:
+            pause.pop()
+            waiting.set()
+            release.wait(9)
+
     class Engine(BaseHTTPRequestHandler):
         def do_GET(self):
+            pause_first("manifest")
             if self.path == "/redirected":
                 leaked.append(True)
             if redirect_manifest[0] and self.path != "/redirected":
@@ -35,6 +48,7 @@ def main():
                 return
             assert self.headers.get("Authorization") == "Bearer test-engine-ingress"
             captured.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            pause_first("dispatch")
             self.send_response(202)
             self.end_headers()
 
@@ -446,6 +460,35 @@ def main():
             service.restart()
             assert len(history(alice, a, first["executionId"])) == 1
             assert len(captured) == 3
+
+            # Exercise both HTTP calls. An in-flight duplicate must reuse the same execution,
+            # even when two requests race between the initial lookup and registration.
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                for phase in ("manifest", "dispatch"):
+                    before = len(captured)
+                    waiting.clear()
+                    release.clear()
+                    pause.append(phase)
+                    slow = pool.submit(start, alice, a, 0, phase)
+                    try:
+                        assert waiting.wait(5), phase
+                        fast = pool.submit(start, bob, b, 1, "other-" + phase)
+                        assert fast.result(timeout=4)["state"] == "accepted"
+                        duplicate = pool.submit(start, alice, a, 0, phase).result(timeout=4)
+                        assert duplicate["state"] == (
+                            "accepted" if phase == "manifest" else "dispatching"
+                        )
+                        assert not slow.done()
+                    finally:
+                        release.set()
+                    original = slow.result(timeout=5)
+                    assert original["state"] == "accepted"
+                    assert duplicate["executionId"] == original["executionId"]
+                    assert len(captured) == before + 2
+            print(
+                "PASS: slow manifest and dispatch isolated, concurrent duplicates dispatched once",
+                flush=True,
+            )
             call("/api/access/apps/" + apps[0]["id"] + "/grants/alice", "PUT", [])
             history(alice, a, first["executionId"], 403)
             assert callback(1)[0] == 403

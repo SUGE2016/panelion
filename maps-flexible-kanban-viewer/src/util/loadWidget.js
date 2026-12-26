@@ -66,6 +66,11 @@ export function ensureRuntime(runtime) {
     if (!runtimeReady(runtime)) {
       throw new Error("runtime 未就绪：" + runtime);
     }
+  }).catch((error) => {
+    const script = document.querySelector(`script[data-runtime="${runtime}"]`);
+    if (script) script.remove();
+    delete cache[runtime];
+    throw error;
   });
   return cache[runtime];
 }
@@ -112,10 +117,15 @@ export async function resolveWidgetExport(exported) {
   }
   await ensureRuntime(exported.runtime);
   if (typeof exported.install === "function") {
-    exported.install();
+    if (exported.revisionTag) exported.install(exported.revisionTag);
+    else exported.install();
   }
-  defineStubElement(exported);
-  return createCeHost(exported.tag, exported);
+  const tag = exported.revisionTag || exported.tag;
+  if (exported.revisionTag && !customElements.get(tag)) {
+    throw new Error("元件版本未注册");
+  }
+  if (!exported.revisionTag) defineStubElement(exported);
+  return createCeHost(tag, exported);
 }
 
 export function createCeHost(tag, widgetExport) {
@@ -165,4 +175,21 @@ export function createCeHost(tag, widgetExport) {
     },
     widgetExport: widgetExport || {},
   };
+}
+
+const resolved = new Map();
+
+export function loadWidget(url, request) {
+  if (resolved.has(url)) return resolved.get(url);
+  const pending = Promise.resolve().then(() => request(url)).then((res) => {
+    if (!res || res.code !== 0 || !res.result) {
+      throw new Error((res && res.message) || "元件脚本加载失败");
+    }
+    return resolveWidgetExport(evalWidgetPack(res.result));
+  }).catch((error) => {
+    resolved.delete(url);
+    throw error;
+  });
+  resolved.set(url, pending);
+  return pending;
 }

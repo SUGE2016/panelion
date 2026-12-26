@@ -1,6 +1,10 @@
 # KANBAN_DB=sqlite（默认）。文件库，无需外部数据库。
 spring:
   jpa:
+    open-in-view: false
+    # Existing getOne proxies may be dereferenced after the repository transaction.
+    properties:
+      hibernate.enable_lazy_load_no_trans: true
     hibernate:
       ddl-auto: update
     database-platform: com.cloume.maps.flexibleKanban.config.db.SqliteDialect

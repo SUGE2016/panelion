@@ -4,6 +4,10 @@ import static com.cloume.maps.flexibleKanban.workflow.routing.ReplyRouter.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import org.springframework.jdbc.core.ConnectionCallback;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
@@ -16,7 +20,14 @@ public final class JdbcReplyStore implements Store {
     private final DataSource source;
     private final ObjectMapper json = new ObjectMapper().findAndRegisterModules();
 
+    private final TransactionTemplate transactions;
+
     public JdbcReplyStore(DataSource source) {
+        this(source, null);
+    }
+
+    public JdbcReplyStore(DataSource source, TransactionTemplate transactions) {
+        this.transactions = transactions;
         this.source = source;
     }
 
@@ -82,19 +93,19 @@ public final class JdbcReplyStore implements Store {
 
     @Override
     public <T> T transaction(String id, Function<Transaction, T> operation) {
+        if (transactions != null) {
+            return transactions.execute(
+                    status ->
+                            new JdbcTemplate(source)
+                                    .execute(
+                                            (ConnectionCallback<T>)
+                                                    connection ->
+                                                            locked(connection, id, operation)));
+        }
         try (Connection connection = source.getConnection()) {
             connection.setAutoCommit(false);
             try {
-                // A write lock also works on SQLite, which does not implement SELECT FOR UPDATE.
-                try (PreparedStatement lock =
-                        connection.prepareStatement(
-                                "UPDATE workflow_reply_execution SET revoked=revoked WHERE"
-                                        + " execution_id=?")) {
-                    lock.setString(1, id);
-                    if (lock.executeUpdate() != 1) throw new Rejected(Code.NOT_FOUND);
-                }
-                Row row = new Row(connection, id);
-                T result = operation.apply(row);
+                T result = locked(connection, id, operation);
                 connection.commit();
                 return result;
             } catch (RuntimeException | SQLException error) {
@@ -109,6 +120,20 @@ public final class JdbcReplyStore implements Store {
         } catch (SQLException error) {
             throw failure(error);
         }
+    }
+
+    private <T> T locked(Connection connection, String id, Function<Transaction, T> operation)
+            throws SQLException {
+        // A write lock also works on SQLite, which does not implement SELECT FOR UPDATE.
+        try (PreparedStatement lock =
+                connection.prepareStatement(
+                        "UPDATE workflow_reply_execution SET revoked=revoked WHERE"
+                                + " execution_id=?")) {
+            lock.setString(1, id);
+            if (lock.executeUpdate() != 1) throw new Rejected(Code.NOT_FOUND);
+        }
+        Row row = new Row(connection, id);
+        return operation.apply(row);
     }
 
     private final class Row implements Transaction {

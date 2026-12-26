@@ -28,8 +28,6 @@ import java.security.MessageDigest;
 import java.time.*;
 import java.util.*;
 
-import javax.sql.DataSource;
-
 @Service
 public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
     private final AppAccess access;
@@ -68,7 +66,7 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
             JwtUtil jwt,
             AccessTokenDenylist denylist,
             JdbcTemplate jdbc,
-            DataSource source) {
+            JdbcReplyStore store) {
         this.access = access;
         this.apps = apps;
         this.pages = pages;
@@ -92,7 +90,7 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
         factory.setConnectTimeout(5000);
         factory.setReadTimeout(10000);
         this.http = new RestTemplate(factory);
-        store = new JdbcReplyStore(source);
+        this.store = store;
         router =
                 new ReplyRouter(
                         store,
@@ -126,7 +124,7 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
         if (!allowed(actor, target, "read")) AppAccess.deny();
         Instant expiry =
                 jwt.parseSigned(AuthTokenService.stripBearer(authorization))
-                        .getExpiration()
+                        .getExpirationTime()
                         .toInstant();
         if (expiry.isAfter(Instant.now().plusSeconds(3600)))
             expiry = Instant.now().plusSeconds(3600);
@@ -279,7 +277,7 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
     public record Start(
             String subscriptionId, String bindingId, String clientRequestId, JSONObject data) {}
 
-    public synchronized Map<String, Object> start(Identity actor, Start input) {
+    public Map<String, Object> start(Identity actor, Start input) {
         requireId(input.clientRequestId());
         Subscription sub = subscription(actor, input.subscriptionId());
         PageRouteClient binding =
@@ -377,8 +375,11 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
                         fingerprint);
         ReplyRouter.Dispatch dispatch;
         try {
+            // Only the winner of the unique request_id insert may dispatch. Both engine
+            // calls must remain independent of other requests, including slow manifests.
             dispatch = router.register(context, engineUser);
         } catch (ReplyRouter.Rejected conflict) {
+            if (conflict.code() != ReplyRouter.Code.CONFLICT) throw conflict;
             previous = store.findRequest(requestId);
             if (previous != null && previous.inputDigest().equals(fingerprint))
                 return receipt(previous);

@@ -35,12 +35,10 @@ public class RealtimeController {
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             return null;
         }
-        SseEmitter emitter = feed.open();
         Map<String, Object> status = new HashMap<String, Object>();
         status.put("type", "status");
         status.put("broker", brokerClient.isReady() ? "up" : "down");
-        emitter.send(SseEmitter.event().name("status").data(JSON.toJSONString(status)));
-        return emitter;
+        return feed.open(JSON.toJSONString(status));
     }
 
 

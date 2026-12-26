@@ -9,7 +9,6 @@ import com.cloume.maps.flexibleKanban.dao.ThemeClientRepository;
 import com.cloume.maps.flexibleKanban.model.App;
 import com.cloume.maps.flexibleKanban.model.MapsPage;
 import com.cloume.maps.flexibleKanban.model.Theme;
-import com.cloume.maps.flexibleKanban.model.client.ThemeClient;
 import com.cloume.maps.flexibleKanban.service.IThemeService;
 import lombok.extern.log4j.Log4j2;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -117,16 +116,15 @@ public class ThemeServiceImpl implements IThemeService {
     @Override
     public RestResponse<?> deleteTheme(String id) {
         try {
-            Theme theme = themeRepository.getOne(id);
-            if (!theme.getId().isEmpty()) {
+            Theme theme = themeRepository.findById(id).orElse(null);
+            if (theme != null) {
                 //判断当前主题是否被绑定，则不删除
                 Boolean binDing = isBinDing(theme);
                 if (binDing){
                     return RestResponse.bad(-400, "当前配色主题被选中无法删除", null);
                 }
                 themeRepository.delete(theme);
-                ThemeClient one = themeClientRepository.getOne(id);
-                themeClientRepository.delete(one);
+                themeClientRepository.deleteById(id);
             } else {
                 return RestResponse.bad(-402, "无效参数", null);
             }
