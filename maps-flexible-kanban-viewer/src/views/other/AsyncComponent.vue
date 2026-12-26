@@ -7,7 +7,7 @@
 </template>
 
 <script>
-import { evalWidgetPack, resolveWidgetExport } from "../../util/loadWidget";
+import { loadWidget } from "../../util/loadWidget";
 import { registerWidget, unregisterWidget } from "../../util/host";
 
 function showWidgetErr(vm, text) {
@@ -21,7 +21,7 @@ function showWidgetErr(vm, text) {
 export default {
   name: "AsyncComponent",
   props: {
-    // 父组件提供请求地址
+    revision: [String, Number],
     url: {
       type: String,
       default: "",
@@ -57,54 +57,46 @@ export default {
     }, { immediate: true });
   },
   beforeDestroy() {
+    this.generation++;
     unregisterWidget(this.$attrs.id);
   },
   data() {
     return {
-      resData: "",
+      generation: 0,
       mode: "",
     };
   },
-  components: {},
+  computed: {
+    source() {
+      if (!this.url || this.revision == null || this.revision === "") return this.url;
+      const separator = this.url.includes("?") ? "&" : "?";
+      return this.url + separator + "v=" + encodeURIComponent(this.revision);
+    },
+  },
   watch: {
-    url: {
+    source: {
       immediate: true,
-      async handler(val, oldVal) {
-        if (!this.url) return;
-        if (!window.SyncComponentCache) {
-          window.SyncComponentCache = {};
-        }
-        if (!window.SyncComponentResolved) {
-          window.SyncComponentResolved = {};
-        }
-        const ok = (res) => res && res.code === 0 && res.result;
-        let res = window.SyncComponentCache[this.url]
-          ? await window.SyncComponentCache[this.url]
-          : null;
-        if (!ok(res)) {
-          delete window.SyncComponentCache[this.url];
-          delete window.SyncComponentResolved[this.url];
-          window.SyncComponentCache[this.url] = this.$api.getImgBase(this.url);
-          res = await window.SyncComponentCache[this.url];
-        }
-        if (!ok(res)) {
-          delete window.SyncComponentCache[this.url];
-          console.warn("[widget] empty script", this.url);
-          showWidgetErr(this, (res && res.message) || "元件脚本加载失败");
+      async handler(source) {
+        const current = ++this.generation;
+        if (!source) {
+          this.mode = "";
           return;
         }
         try {
-          if (!window.SyncComponentResolved[this.url]) {
-            window.SyncComponentResolved[this.url] = resolveWidgetExport(
-              evalWidgetPack(res.result)
-            );
+          const next = await loadWidget(source, (path) => this.$api.getImgBase(path));
+          if (current !== this.generation) return;
+          if (this.mode) {
+            this.mode = "";
+            await this.$nextTick();
+            if (current !== this.generation) return;
+            unregisterWidget(this.$attrs.id);
           }
-          this.mode = await window.SyncComponentResolved[this.url];
+          registerWidget(this.$attrs.id, { emits: this.emits, listens: this.listens });
+          this.mode = next;
         } catch (e) {
-          delete window.SyncComponentCache[this.url];
-          delete window.SyncComponentResolved[this.url];
-          console.warn("[widget] load failed", this.url, e && e.message);
-          showWidgetErr(this, (e && e.message) || "元件脚本加载失败");
+          if (current === this.generation) {
+            showWidgetErr(this, (e && e.message) || "元件脚本加载失败");
+          }
         }
       },
     },

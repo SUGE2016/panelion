@@ -11,7 +11,7 @@ module.exports = {
     publicPath: "./",
     chainWebpack: (config) => {
         config.plugin("html").tap((args) => {
-            args[0].title = "柔性看板";
+            args[0].title = "Panelion";
             return args;
         });
     },

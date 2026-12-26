@@ -21,6 +21,7 @@ export function createLoginSso(options) {
   let timer = null
   let startedAt = 0
   const state = {
+    providerName: '',
     enabled: false,
     disableLocalLogin: false,
     autoJumping: false,
@@ -45,8 +46,12 @@ export function createLoginSso(options) {
 
   async function goAuthorize() {
     stopAutoJump()
+    state.autoJumping = true
+    state.countdown = 0
+    emit()
     let url = state.authorizePath || options.authorizePath
     if (!url) {
+      state.autoJumping = false
       state.fault = '还没有统一登录地址。'
       emit()
       return
@@ -65,6 +70,7 @@ export function createLoginSso(options) {
     } catch (e) {
       state.fault = '暂时连不上统一登录。请确认登录服务已启动后再试。'
     }
+    state.autoJumping = false
     emit()
   }
 
@@ -117,6 +123,7 @@ export function createLoginSso(options) {
       }
     }
     const applied = applySsoMode(mode)
+    state.providerName = typeof mode.providerName === 'string' ? mode.providerName.trim() : ''
     state.enabled = applied.enabled
     state.disableLocalLogin = applied.disableLocalLogin
     if (applied.authorizePath) {

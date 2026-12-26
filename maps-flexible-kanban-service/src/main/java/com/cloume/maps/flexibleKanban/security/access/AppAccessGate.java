@@ -124,7 +124,9 @@ public class AppAccessGate extends RequestBodyAdviceAdapter
         if (Set.of("AppAccessController", "ScopedWorkflowController").contains(controller)) return;
         if (access.admin()) return;
         boolean get = "GET".equals(req.getMethod());
-        if (Set.of("NavController", "ConfigController").contains(controller) && get) return;
+        if (Set.of("NavController", "ConfigController", "ViewerShellEmbedController")
+                        .contains(controller)
+                && get) return;
         if (controller.equals("UserController")) {
             UserInfo user = resources.users.findByUserName(access.current().getName());
             if (user == null || !Objects.equals(user.getId(), id(req, "userID"))) AppAccess.deny();

@@ -22,6 +22,16 @@ export default {
             method: 'post',
         })
     },
+    getShellEmbeds(visibleOnly = true) {
+        return service({ url: prefix + "/settings/shell-embeds", method: "get", params: { visibleOnly } })
+    },
+    saveShellEmbed(data) {
+        const path = data.id ? "/" + encodeURIComponent(data.id) : "";
+        return service({ url: prefix + "/settings/shell-embeds" + path, method: data.id ? "put" : "post", data })
+    },
+    deleteShellEmbed(id) {
+        return service({ url: prefix + "/settings/shell-embeds/" + encodeURIComponent(id), method: "delete" })
+    },
     getNav() {
         return service({
             url: `${prefix}/nav`,

@@ -26,8 +26,6 @@ import java.security.MessageDigest;
 import java.time.*;
 import java.util.*;
 
-import javax.sql.DataSource;
-
 @Service
 public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
     private final AppAccess access;
@@ -58,7 +56,7 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
             JwtUtil jwt,
             AccessTokenDenylist denylist,
             JdbcTemplate jdbc,
-            DataSource source) {
+            JdbcReplyStore store) {
         this.access = access;
         this.handlers = handlers;
         this.apps = apps;
@@ -70,7 +68,7 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
         this.jwt = jwt;
         this.denylist = denylist;
         this.jdbc = jdbc;
-        store = new JdbcReplyStore(source);
+        this.store = store;
         router =
                 new ReplyRouter(
                         store,
@@ -104,7 +102,7 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
         if (!allowed(actor, target, "read")) AppAccess.deny();
         Instant expiry =
                 jwt.parseSigned(AuthTokenService.stripBearer(authorization))
-                        .getExpiration()
+                        .getExpirationTime()
                         .toInstant();
         if (expiry.isAfter(Instant.now().plusSeconds(3600)))
             expiry = Instant.now().plusSeconds(3600);

@@ -111,6 +111,36 @@ class DatabaseUpgradeTest(unittest.TestCase):
             (ROOT / "maps-flexible-kanban-service/target").glob("maps-flexible-kanban-*.jar")
         )
 
+    def panel(self, service, token, page_id, published):
+        path = f"/panels?type={int(published)}&view=list&idType=page&id={page_id}"
+        panels = service.call(path, token=token)[1]["result"]
+        return next(panel for panel in panels if panel.get("components"))
+
+    def publish_panel(self, service, token, app_id, page_id, count, style_size):
+        panel = self.panel(service, token, page_id, False)
+        widget = service.call("/widgets/list", token=token)[1]["result"][0]
+        for index in range(len(panel["components"]), count):
+            body = {"widgetId": widget["id"], "panelId": panel["id"], "index": index, "data": {}}
+            self.assertEqual(0, service.call("/widgets", "POST", body, token)[1]["code"])
+        # A single entry makes the serialized JSON length deterministic across databases.
+        styles = {"label": "面" * (style_size - len('{"label":""}'))}
+        path = "/panelsForPage/" + panel["id"]
+        updated = service.call(path, "POST", {**panel, "styles": styles}, token)[1]
+        self.assertEqual(0, updated["code"])
+        draft = self.panel(service, token, page_id, False)
+        ids = [item["id"] for item in draft["components"]]
+        self.assertEqual(count, len(set(ids)))
+        self.assertEqual(count * 33 - 1, len(",".join(ids)))
+        result = service.call("/app/publishApp", "POST", {"id": app_id}, token)[1]
+        self.assertEqual(0, result["code"])
+        self.assert_snapshot(service, token, page_id, ids, styles)
+        return ids, styles
+
+    def assert_snapshot(self, service, token, page_id, ids, styles):
+        published = self.panel(service, token, page_id, True)
+        self.assertEqual(ids, [item["id"] for item in published["components"]])
+        self.assertEqual(styles, published["styles"])
+
     def seed(self, service):
         token = service.login()["access_token"]
         _, response = service.call("/widgetGroups", "POST", {"name": "pre-upgrade"}, token)
@@ -122,10 +152,14 @@ class DatabaseUpgradeTest(unittest.TestCase):
         spec.loader.exec_module(demo)
         demo.BASE = service.base
         board = demo.create(token)
-        return token, response["result"]["id"], board["app_id"], board["page_id"]
+        snapshot = self.publish_panel(service, token, board["app_id"], board["page_id"], 7, 255)
+        return token, response["result"]["id"], board["app_id"], board["page_id"], snapshot
 
-    def verify_upgrade(self, service, token, identifier, app_id, page_id):
+    def verify_upgrade(self, service, token, identifier, app_id, page_id, snapshot):
         service.restart(self.new_jar)
+        self.assert_snapshot(service, token, page_id, *snapshot)
+        self.publish_panel(service, token, app_id, page_id, 8, 256)
+        large = self.publish_panel(service, token, app_id, page_id, 16, 4096)
         apps = service.call("/app/list?type=1&isRelease=true", token=token)[1]["result"]
         self.assertTrue(any(row["id"] == app_id for row in apps))
         panels = service.call("/panels?type=1&view=list&idType=page&id=" + page_id, token=token)[1][
@@ -143,6 +177,7 @@ class DatabaseUpgradeTest(unittest.TestCase):
         )
         self.assertEqual((200, 0), (status, body["code"]))
         service.restart()
+        self.assert_snapshot(service, token, page_id, *large)
         self.assertTrue(
             any(
                 row["id"] == identifier and row["name"] == "post-upgrade"
@@ -155,7 +190,7 @@ class DatabaseUpgradeTest(unittest.TestCase):
 
     def test_sqlite_upgrade_restart_and_backup_rollback(self):
         with ServiceFixture(jar=self.old_jar) as service:
-            token, identifier, app_id, page_id = self.seed(service)
+            token, identifier, app_id, page_id, snapshot = self.seed(service)
             service.stop_service()
             backup = service.directory / "pre-upgrade.db"
             with (
@@ -163,10 +198,11 @@ class DatabaseUpgradeTest(unittest.TestCase):
                 sqlite3.connect(backup) as target,
             ):
                 source.backup(target)
-            self.verify_upgrade(service, token, identifier, app_id, page_id)
+            self.verify_upgrade(service, token, identifier, app_id, page_id, snapshot)
             service.stop_service()
             shutil.copyfile(backup, service.directory / "test.db")
             service.restart(self.old_jar)
+            self.assert_snapshot(service, token, page_id, *snapshot)
             self.assertTrue(
                 any(
                     row["id"] == identifier and row["name"] == "pre-upgrade"

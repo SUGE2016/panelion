@@ -69,12 +69,29 @@ export function createKanbanRealtime(handlers) {
         }
     }
 
+    function failed(status, token) {
+        if (closed) return;
+        if (status === 401 || status === 403) {
+            if (authHeader() && token !== authHeader()) {
+                connect();
+                return;
+            }
+            disconnect();
+            if (handlers && handlers.onAuthFailure) handlers.onAuthFailure(status, token);
+            return;
+        }
+        if (onClose) onClose();
+        schedule();
+    }
+
     function connect() {
         closed = false;
+        const token = authHeader();
+        if (!token) return failed(401, token);
         accessMode().then(function (config) {
             if (!closed && config.mode === "shared") loop();
-        }).catch(function () {
-            if (!closed && onClose) onClose();
+        }).catch(function (error) {
+            failed(error.status, token);
         });
     }
 
@@ -83,10 +100,7 @@ export function createKanbanRealtime(handlers) {
             return;
         }
         const token = authHeader();
-        if (!token) {
-            schedule();
-            return;
-        }
+        if (!token) return failed(401, token);
         abort = typeof AbortController !== "undefined" ? new AbortController() : null;
         fetch(realtimeBase() + "/realtime/stream", {
             method: "GET",
@@ -99,7 +113,7 @@ export function createKanbanRealtime(handlers) {
         })
             .then(function (res) {
                 if (!res.ok || !res.body) {
-                    throw new Error("sse " + res.status);
+                    return failed(res.status, token);
                 }
                 if (onOpen) {
                     onOpen();
@@ -107,10 +121,7 @@ export function createKanbanRealtime(handlers) {
                 return readStream(res.body);
             })
             .catch(function () {
-                if (!closed && onClose) {
-                    onClose();
-                }
-                schedule();
+                failed(0, token);
             });
     }
 
@@ -120,6 +131,7 @@ export function createKanbanRealtime(handlers) {
         let buf = "";
         function pump() {
             return reader.read().then(function (result) {
+                if (closed) return;
                 if (result.done) {
                     throw new Error("sse ended");
                 }
@@ -142,7 +154,7 @@ export function createKanbanRealtime(handlers) {
         }
         retryTimer = setTimeout(function () {
             retryTimer = null;
-            loop();
+            connect();
         }, 5000);
     }
 
