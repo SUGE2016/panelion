@@ -5,11 +5,17 @@ import com.cloume.maps.flexibleKanban.model.PageRoute;
 import com.cloume.maps.flexibleKanban.model.vo.EventVo;
 import com.cloume.maps.flexibleKanban.workflow.WorkflowProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Predicate;
 
 @Component
 public class HandlerRegistry {
@@ -22,13 +28,17 @@ public class HandlerRegistry {
 
     public List<HandlerDescriptor> listForApp(String appId) {
         var scope = access.handlerScope(appId);
-        return list().stream().filter(h -> scope.allows(h.getName())).toList();
+        return List.copyOf(catalog(scope::allows).values());
     }
 
     @Autowired(required = false)
     private List<ServiceHandler> serviceHandlers = Collections.emptyList();
 
     public List<HandlerDescriptor> list() {
+        return List.copyOf(catalog(name -> true).values());
+    }
+
+    private Map<String, HandlerDescriptor> catalog(Predicate<String> include) {
         List<HandlerDescriptor> out = new ArrayList<HandlerDescriptor>();
         out.add(HandlerDescriptor.of("navigate", "跳转页面", "platform", "client", "pageId"));
         out.add(HandlerDescriptor.of("refresh", "刷新元件", "platform", "client", "targets"));
@@ -45,25 +55,29 @@ public class HandlerRegistry {
                 out.add(descriptor);
             }
         }
-        return out;
+        Map<String, HandlerDescriptor> registered = new LinkedHashMap<>();
+        for (HandlerDescriptor descriptor : out) {
+            String name = descriptor.getName();
+            if (name == null || name.isBlank() || !include.test(name)) continue;
+            if (registered.putIfAbsent(name, descriptor) != null) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Duplicate handler: " + name);
+            }
+        }
+        return registered;
+    }
+
+    public void requireRegistered(Set<String> names) {
+        if (names.isEmpty()) return;
+        var registered = catalog(names::contains);
+        for (String name : names) {
+            if (!registered.containsKey(name)) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown handler: " + name);
+            }
+        }
     }
 
     public HandlerDescriptor resolve(String name) {
-        if (name == null || name.isEmpty()) {
-            return null;
-        }
-        if ("navigate".equals(name)) {
-            return HandlerDescriptor.of("navigate", "跳转页面", "platform", "client", "pageId");
-        }
-        if ("refresh".equals(name)) {
-            return HandlerDescriptor.of("refresh", "刷新元件", "platform", "client", "targets");
-        }
-        for (ServiceHandler handler : serviceHandlers == null ? Collections.<ServiceHandler>emptyList() : serviceHandlers) {
-            if (handler != null && handler.descriptor() != null && name.equals(handler.descriptor().getName())) {
-                return handler.descriptor();
-            }
-        }
-        return HandlerDescriptor.workflow(name, name);
+        return name == null || name.isBlank() ? null : catalog(name::equals).get(name);
     }
 
     public int execute(EventVo event, PageRoute route) {
@@ -85,6 +99,7 @@ public class HandlerRegistry {
             }
             return handler.execute(event, route);
         }
+        if (!"workflow".equals(descriptor.getExec())) return EventResult.HANDLER_MISSING;
         JSONObject args = parseArgs(route);
         return workflowProvider.start(descriptor.getName(), event, args);
     }

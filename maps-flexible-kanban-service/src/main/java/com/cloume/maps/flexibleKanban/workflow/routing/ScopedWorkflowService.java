@@ -5,6 +5,7 @@ import static com.cloume.maps.flexibleKanban.workflow.routing.RequestContext.*;
 import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONObject;
 import com.cloume.maps.flexibleKanban.dao.*;
+import com.cloume.maps.flexibleKanban.handler.HandlerRegistry;
 import com.cloume.maps.flexibleKanban.model.client.*;
 import com.cloume.maps.flexibleKanban.security.AccessTokenDenylist;
 import com.cloume.maps.flexibleKanban.security.access.AppAccess;
@@ -33,6 +34,7 @@ import javax.sql.DataSource;
 @Service
 public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
     private final AppAccess access;
+    private final HandlerRegistry handlers;
     private final AppClientRepository apps;
     private final PageClientRepository pages;
     private final PageRouteClientRepository bindings;
@@ -59,6 +61,7 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
 
     public ScopedWorkflowService(
             AppAccess access,
+            HandlerRegistry handlers,
             AppClientRepository apps,
             PageClientRepository pages,
             PageRouteClientRepository bindings,
@@ -70,6 +73,7 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
             JdbcTemplate jdbc,
             DataSource source) {
         this.access = access;
+        this.handlers = handlers;
         this.apps = apps;
         this.pages = pages;
         this.bindings = bindings;
@@ -317,6 +321,9 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
                 throw error(HttpStatus.CONFLICT, "Idempotency key reused with different input");
             return receipt(previous);
         }
+        var handler = handlers.resolve(binding.getHandler());
+        if (handler == null || !"workflow".equals(handler.getExec()))
+            throw error(HttpStatus.NOT_FOUND, "Workflow handler unavailable");
         if (startUrl == null || startUrl.isBlank() || users.findByUserName(engineUser) == null)
             throw error(
                     HttpStatus.SERVICE_UNAVAILABLE,

@@ -3,6 +3,7 @@ package com.cloume.maps.flexibleKanban.service.Impl;
 import com.alibaba.fastjson.JSON;
 import com.cloume.maps.flexibleKanban.response.RestResponse;
 import com.cloume.maps.flexibleKanban.dao.*;
+import com.cloume.maps.flexibleKanban.handler.HandlerRegistry;
 import com.cloume.maps.flexibleKanban.model.*;
 import com.cloume.maps.flexibleKanban.model.client.*;
 import com.cloume.maps.flexibleKanban.service.IAppService;
@@ -36,6 +37,9 @@ public class AppServiceImpl implements IAppService {
 
     @Autowired
     private com.cloume.maps.flexibleKanban.security.access.AppAccess appAccess;
+
+    @Autowired
+    private HandlerRegistry handlerRegistry;
 
     @Autowired
     private AppRepository appRepository;
@@ -132,8 +136,10 @@ public class AppServiceImpl implements IAppService {
         try {
             App app = appRepository.getOne(appId);
             var scope = appAccess.handlerScope(appId);
+            var handlers = new java.util.LinkedHashSet<String>();
             // Validate every contract before changing the published snapshot or release version.
             List<MapsPage> mapsPageList = pageRepository.findAllByAppId(appId);
+            Map<String, List<PageRoute>> routes = new HashMap<>();
             Map<String, List<PanelForPage>> panels = new HashMap<>();
             Map<String, List<PanelWidgetRelation>> instances = new HashMap<>();
             for (MapsPage page : mapsPageList) {
@@ -150,12 +156,18 @@ public class AppServiceImpl implements IAppService {
                 } catch (IllegalArgumentException invalid) {
                     return RestResponse.bad(-400, invalid.getMessage());
                 }
-                for (PageRoute route : pageRouteRepository.findAllByAppIdAndPageId(appId, page.getId())) {
+                List<PageRoute> pageRoutes = pageRouteRepository.findAllByAppIdAndPageId(appId, page.getId());
+                routes.put(page.getId(), pageRoutes);
+                for (PageRoute route : pageRoutes) {
                     if (Boolean.TRUE.equals(route.getIsRemoved())) continue;
-                    if (!Boolean.FALSE.equals(route.getEnabled())) scope.require(route.getHandler());
+                    if (!Boolean.FALSE.equals(route.getEnabled())) {
+                        scope.require(route.getHandler());
+                        handlers.add(route.getHandler());
+                    }
                     com.cloume.maps.flexibleKanban.workflow.routing.WorkflowSchema.contract(JSON.parseObject(route.getDataString()));
                 }
             }
+            handlerRegistry.requireRegistered(handlers);
             app.setIsNewVersion(false);
             Integer version = app.getReleaseVersion() == null ? 0 : app.getReleaseVersion();
             app.setReleaseVersion(version + 1);
@@ -169,7 +181,7 @@ public class AppServiceImpl implements IAppService {
             synchronizationAppTheme(app);
             //同步page表格
             for (MapsPage mapsPage : mapsPageList) {
-                List<PageRoute> pageRouteList = pageRouteRepository.findAllByAppIdAndPageId(appId, mapsPage.getId());//查询app下的page
+                List<PageRoute> pageRouteList = routes.get(mapsPage.getId());
                 if (pageRouteList.size() > 0) {
                     for (PageRoute pageRoute : pageRouteList) {
                         PageRouteClient pageRoutevo = new PageRouteClient();

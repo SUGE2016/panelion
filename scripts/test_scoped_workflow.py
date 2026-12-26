@@ -9,6 +9,9 @@ from service_fixture import ServiceFixture, free_port
 
 def main():
     captured = []
+    tab = {"id": "double", "type": "tab", "label": "Double"}
+    flows = [tab]
+    manifests = []
     deployed = ["sha256:" + "a" * 64]
     reject_dispatch = [False]
     redirect_manifest = [False]
@@ -16,6 +19,12 @@ def main():
 
     class Engine(BaseHTTPRequestHandler):
         def do_GET(self):
+            if self.path == "/flows":
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(json.dumps(flows).encode())
+                return
+            manifests.append(self.path)
             if self.path == "/redirected":
                 leaked.append(True)
             if redirect_manifest[0] and self.path != "/redirected":
@@ -48,6 +57,8 @@ def main():
         with ServiceFixture(
             {
                 "KANBAN_ACCESS_MODE": "controlled",
+                "KANBAN_WORKFLOW_TYPE": "nodered",
+                "KANBAN_WORKFLOW_BASE_URL": f"http://127.0.0.1:{engine.server_port}",
                 "KANBAN_WORKFLOW_START_URL": f"http://127.0.0.1:{engine.server_port}/execute",
                 "KANBAN_WORKFLOW_TOKEN": "test-engine-ingress",
             }
@@ -223,7 +234,7 @@ def main():
                 403,
             )
 
-            def start(user, sub, binding=0, request="one", quantity=7):
+            def start(user, sub, binding=0, request="one", quantity=7, status=202):
                 return call(
                     base + "/requests",
                     "POST",
@@ -234,7 +245,7 @@ def main():
                         "data": {"quantity": quantity},
                     },
                     user,
-                    202,
+                    status,
                 )
 
             call("/api/access/apps/" + apps[0]["id"] + "/grants/alice", "PUT", ["read"])
@@ -252,6 +263,16 @@ def main():
             )
             assert not captured
             call("/api/access/apps/" + apps[0]["id"] + "/grants/alice", "PUT", ["read", "execute"])
+            targets = base + "/targets?appId=" + apps[0]["id"] + "&pageId=" + pages[0]["id"]
+            published = call(targets)
+            for entries, status in (([], 404), ([tab, tab], 409)):
+                flows[:] = entries
+                call("/app/publishApp", "POST", {"id": apps[0]["id"]}, status=status)
+                assert call(targets) == published
+                start(alice, a, status=status)
+                assert not manifests and not captured
+            flows[:] = [tab]
+            print("PASS: missing or duplicate handlers preserve release and prevent dispatch")
             for invalid in ({}, {"quantity": "7"}, {"quantity": 0}, {"quantity": 7, "extra": 1}):
                 call(
                     base + "/requests",
@@ -319,7 +340,9 @@ def main():
             )
             first = start(alice, a)
             assert "callbackKey" not in json.dumps(first)
+            flows.clear()
             assert start(alice, a)["executionId"] == first["executionId"] and len(captured) == 1
+            flows.append(tab)
             call(
                 base + "/requests",
                 "POST",
