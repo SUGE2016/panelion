@@ -208,7 +208,12 @@ describe('SSO probe input', () => {
     'accepts a valid mode with envelope=%s and stops the countdown',
     async wrapped => {
       vi.useFakeTimers()
-      const mode = { enabled: true, disableLocalLogin: false, authorizePath: '/authorize' }
+      const mode = {
+        enabled: true,
+        providerName: ' HQIT ',
+        disableLocalLogin: false,
+        authorizePath: '/authorize',
+      }
       const sso = createLoginSso({ probe: async () => (wrapped ? { result: mode } : mode) })
       await sso.start()
       expect(sso.state.autoJumping).toBe(true)
@@ -217,6 +222,7 @@ describe('SSO probe input', () => {
       sso.chooseLocal()
       expect(vi.getTimerCount()).toBe(0)
       expect(sso.showLocalForm()).toBe(true)
+      expect(sso.state.providerName).toBe('HQIT')
     }
   )
 })

@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 public class KanbanAuthSsoProperties {
 
     private boolean enabled = false;
+    private String providerName = "";
 
     /** When true and SSO is on, POST /auth/login is rejected. */
     private boolean disableLocalLogin = false;
@@ -32,13 +33,15 @@ public class KanbanAuthSsoProperties {
     /** Optional confidential-client secret. Public + PKCE can leave this empty. */
     private String clientSecret = "";
 
+    private String clientAuthMethod = "auto";
+
     /** Must be registered at the IdP. Default goes through manager's vue proxy. */
     private String redirectUri = "http://127.0.0.1:9081/flexible-kanban/auth/sso/callback";
 
     /** SPA URL after callback; token is appended as hash query. */
     private String postLoginRedirect = "http://127.0.0.1:9081/#/login";
 
-    private String scopes = "openid profile email";
+    private String scopes = "openid profile";
 
     /** Create a local user on first IdP login. */
     private boolean jitProvision = true;

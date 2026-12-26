@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { parseWidgetMeta } from '@/utils/parseWidgetMeta'
 
@@ -12,6 +13,15 @@ const metadata = {
 }
 
 describe('parseWidgetMeta', () => {
+  it('accepts the exact bundled dashboard without evaluating it', () => {
+    const source = readFileSync('../examples/dashboard.js', 'utf8')
+    expect(parseWidgetMeta(source)).toMatchObject({
+      tag: 'hqit-demo-dashboard',
+      name: '通用生产看板',
+      runtime: 'vue2',
+    })
+  })
+
   it('读取标准产物前导 JSON', () => {
     const head = JSON.stringify(metadata)
     const source = `${head.slice(0, -1)},install:function(){return {}}}`

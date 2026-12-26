@@ -1,11 +1,15 @@
 package com.cloume.maps.flexibleKanban.utils;
 
 import cn.hutool.core.util.RandomUtil;
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.SignatureAlgorithm;
-import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.ExpiredJwtException;
-import io.jsonwebtoken.JwtException;
+import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.MACSigner;
+import com.nimbusds.jose.crypto.MACVerifier;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
+import java.text.ParseException;
+import java.util.Base64;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Component;
@@ -13,8 +17,6 @@ import org.springframework.stereotype.Component;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Date;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.UUID;
 
 @Component
@@ -50,29 +52,36 @@ public class JwtUtil {
         }
     }
 
-    public Claims parseSigned(String token) {
-        return Jwts.parserBuilder().setSigningKey(secretKey).build().parseClaimsJws(token).getBody();
+    private JWTClaimsSet verified(String token) {
+        try {
+            SignedJWT signed = SignedJWT.parse(token);
+            if (!JWSAlgorithm.HS256.equals(signed.getHeader().getAlgorithm())
+                    || !signed.verify(new MACVerifier(Base64.getDecoder().decode(secretKey)))) {
+                throw new IllegalArgumentException("Invalid token signature");
+            }
+            return signed.getJWTClaimsSet();
+        } catch (ParseException | JOSEException ex) {
+            throw new IllegalArgumentException("Invalid signed token", ex);
+        }
     }
 
-    /** 作废登记键：优先 JWT id；旧票没有 jti 时用指纹。 */
-    public String revokeKey(String token) {
-        try {
-            String jti = parseSigned(token).getId();
-            if (jti != null && !jti.isEmpty()) return "jti:" + jti;
-        } catch (ExpiredJwtException ex) {
-            String jti = ex.getClaims() != null ? ex.getClaims().getId() : null;
-            if (jti != null && !jti.isEmpty()) return "jti:" + jti;
-        } catch (JwtException | IllegalArgumentException ignored) {
+    public JWTClaimsSet parseSigned(String token) {
+        JWTClaimsSet claims = verified(token);
+        Date now = new Date();
+        if (claims.getExpirationTime() == null || !claims.getExpirationTime().after(now)
+                || (claims.getNotBeforeTime() != null && claims.getNotBeforeTime().after(now))) {
+            throw new IllegalArgumentException("Token outside validity period");
         }
-        return "sha:" + sha256(token);
+        return claims;
+    }
+
+    public String revokeKey(String token) {
+        String jti = verified(token).getJWTID();
+        return jti == null || jti.isEmpty() ? "sha:" + sha256(token) : "jti:" + jti;
     }
 
     public Date expirationOf(String token) {
-        try {
-            return parseSigned(token).getExpiration();
-        } catch (ExpiredJwtException ex) {
-            return ex.getClaims() != null ? ex.getClaims().getExpiration() : null;
-        }
+        return verified(token).getExpirationTime();
     }
 
     private static String sha256(String token) {
@@ -90,11 +99,7 @@ public class JwtUtil {
     // 添加提取部门ID的方法
     public Integer extractDepartmentId(String token) {
         try {
-            return (Integer) Jwts.parserBuilder()
-                    .setSigningKey(secretKey)
-                    .build().parseClaimsJws(token)
-                    .getBody()
-                    .get("departmentId");
+            return parseSigned(token).getIntegerClaim("departmentId");
         } catch (Exception e) {
             return null;
         }
@@ -102,7 +107,7 @@ public class JwtUtil {
 
     public String extractUsername(String token) {
         try {
-            return Jwts.parserBuilder().setSigningKey(secretKey).build().parseClaimsJws(token).getBody().getSubject();
+            return parseSigned(token).getSubject();
         }catch (Exception e){
             return null;
         }
@@ -110,11 +115,7 @@ public class JwtUtil {
 
     public boolean validateToken(String token, UserDetails userDetails) {
         final String username = extractUsername(token);
-        return (username.equals(userDetails.getUsername()) && !isTokenExpired(token));
-    }
-
-    private boolean isTokenExpired(String token) {
-        return Jwts.parserBuilder().setSigningKey(secretKey).build().parseClaimsJws(token).getBody().getExpiration().before(new Date());
+        return username != null && username.equals(userDetails.getUsername());
     }
 
     public String generateToken(String username) {
@@ -122,18 +123,18 @@ public class JwtUtil {
     }
 
     public String generateToken(String username, boolean remember) {
-        Map<String, Object> body = new HashMap<String, Object>();
-        body.put("jti", UUID.randomUUID().toString());
         long ttl = remember ? rememberTtlMillis : sessionTtlMillis;
-        return Jwts.builder()
-                .setClaims(body)
-                .setSubject(username)
-                .setIssuedAt(new Date(System.currentTimeMillis()))
-                .setExpiration(new Date(System.currentTimeMillis() + ttl))
-                .signWith(SignatureAlgorithm.HS256, secretKey)
-                .compact();
+        Date now = new Date();
+        JWTClaimsSet claims = new JWTClaimsSet.Builder().subject(username).jwtID(UUID.randomUUID().toString())
+                .issueTime(now).expirationTime(new Date(now.getTime() + ttl)).build();
+        SignedJWT signed = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);
+        try {
+            signed.sign(new MACSigner(Base64.getDecoder().decode(secretKey)));
+            return signed.serialize();
+        } catch (JOSEException ex) {
+            throw new IllegalStateException("Unable to sign access token", ex);
+        }
     }
-
 
     //随机生成6位字符
     public static String randomString() {
