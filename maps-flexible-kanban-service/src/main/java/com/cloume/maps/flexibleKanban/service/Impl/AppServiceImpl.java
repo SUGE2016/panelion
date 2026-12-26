@@ -17,6 +17,8 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.interceptor.TransactionAspectSupport;
 
 import jakarta.persistence.criteria.Predicate;
 import java.util.List;
@@ -240,12 +242,16 @@ public class AppServiceImpl implements IAppService {
     }
 
     @Override
-    public RestResponse<?> updateApp(String appId, App body) {
+    @Transactional
+    public RestResponse<?> updateApp(String appId, App body, Long expectedVersion) {
         if (body == null || StringUtils.isBlank(body.getName())) {
             return RestResponse.bad(-400, "应用名称不能为空");
         }
         body.setName(body.getName().trim());
-        App app = appRepository.getOne(appId);
+        if (appRepository.claimEdit(appId, expectedVersion, System.currentTimeMillis()) != 1) {
+            return RestResponse.bad(-409, "应用已更新或移除，请重新加载后再编辑");
+        }
+        App app = appRepository.findById(appId).orElseThrow();
         try {
             boolean wasRelease = Boolean.TRUE.equals(app.getIsRelease());
             boolean wantRelease = Boolean.TRUE.equals(body.getIsRelease());
@@ -253,9 +259,13 @@ public class AppServiceImpl implements IAppService {
             Boolean keepNewVersion = app.getIsNewVersion();
             AppClient appClient = appClientRepository.findById(appId).orElse(null);
             if (!wasRelease && wantRelease && appClient == null) {
+                TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
                 return RestResponse.bad(-400, "请先发布");
             }
             body.setStatsString(body.getStats().toJSONString());
+            body.setCreatedTime(app.getCreatedTime());
+            body.setLastUpdateTime(app.getLastUpdateTime());
+            body.setIsRemoved(app.getIsRemoved());
             app = (App) app.update(body);
             app.setReleaseVersion(keepVersion);
             if (wasRelease && wantRelease) {
@@ -272,6 +282,7 @@ public class AppServiceImpl implements IAppService {
             }
         } catch (Exception e) {
             log.error("err:{}", e.getMessage());
+            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
             return RestResponse.bad(-400, "修改app失败");
         }
 

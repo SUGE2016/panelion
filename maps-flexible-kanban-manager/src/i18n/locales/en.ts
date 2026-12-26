@@ -47,7 +47,7 @@ export default {
     },
   },
   menu: {
-    FlexibleKanban: 'Flexible Kanban',
+    FlexibleKanban: 'Panelion',
     WidgetManagement: 'Widget Management',
     WidgetGroup: 'Widget Group',
     Setting: 'Settings',

@@ -1,0 +1,7 @@
+[project]
+name = "hqit-idp-oidc"
+version = "0.1.0"
+requires-python = ">=3.11"
+description = "Reusable account directory and OIDC identity service"
+[tool.di]
+entrypoint = "di_identity.main:app"
