@@ -161,13 +161,12 @@ public class AppServiceImpl implements IAppService {
                 for (PageRoute route : pageRoutes) {
                     if (Boolean.TRUE.equals(route.getIsRemoved())) continue;
                     if (!Boolean.FALSE.equals(route.getEnabled())) {
-                        scope.require(route.getHandler());
                         handlers.add(route.getHandler());
                     }
                     com.cloume.maps.flexibleKanban.workflow.routing.WorkflowSchema.contract(JSON.parseObject(route.getDataString()));
                 }
             }
-            handlerRegistry.requireRegistered(handlers);
+            handlerRegistry.requireRegistered(handlers, scope);
             app.setIsNewVersion(false);
             Integer version = app.getReleaseVersion() == null ? 0 : app.getReleaseVersion();
             app.setReleaseVersion(version + 1);

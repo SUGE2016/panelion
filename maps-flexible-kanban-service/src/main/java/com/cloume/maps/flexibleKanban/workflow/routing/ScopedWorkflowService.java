@@ -239,19 +239,29 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
     }
 
     @Override
-    public PublishedReplyPolicy.Binding publishedBinding(
-            Identity actor, Target source, String bindingId, String bindingRevision) {
-        if (!allowed(actor, source, "execute")) return null;
-        PageRouteClient binding = bindings.findById(bindingId).orElse(null);
+    public PublishedReplyPolicy.Binding publishedBinding(RequestContext context) {
+        // Recheck the original grant without contacting a provider inside the callback transaction.
+        var binding = bindings.findById(context.bindingId()).orElse(null);
         if (binding == null
-                || Boolean.TRUE.equals(binding.getIsRemoved())
+                || binding.getHandler() == null
+                || !access.handlerScope(context.source().appId())
+                        .allows(
+                                Objects.requireNonNullElse(
+                                        context.handlerGrant(), binding.getHandler()))) return null;
+        return publishedBinding(
+                context.identity(), context.source(), binding, context.bindingRevision());
+    }
+
+    private PublishedReplyPolicy.Binding publishedBinding(
+            Identity actor, Target source, PageRouteClient binding, String bindingRevision) {
+        if (!allowed(actor, source, "execute")) return null;
+        if (Boolean.TRUE.equals(binding.getIsRemoved())
                 || Boolean.FALSE.equals(binding.getEnabled())
                 || binding.getHandler() == null
                 || !source.appId().equals(binding.getAppId())
                 || !source.pageId().equals(binding.getFromPageId())
                 || !source.widgetId().equals(binding.getWidgetId())
                 || !bindingRevision.equals(source.revision() + ":" + binding.getId())) return null;
-        if (!access.handlerScope(source.appId()).allows(binding.getHandler())) return null;
         JSONObject data = JSON.parseObject(binding.getDataString());
         JSONObject outputs = data == null ? null : data.getJSONObject("outputs");
         if (outputs == null || outputs.isEmpty() || outputs.size() > 64) return null;
@@ -263,7 +273,7 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
                     name, new Target(source.appId(), source.pageId(), widget, source.revision()));
         }
         return new PublishedReplyPolicy.Binding(
-                bindingId, binding.getEventName(), bindingRevision, source, targets);
+                binding.getId(), binding.getEventName(), bindingRevision, source, targets);
     }
 
     @Override
@@ -298,7 +308,7 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
                         sub.page().revision());
         String bindingRevision = source.revision() + ":" + binding.getId();
         PublishedReplyPolicy.Binding resolved =
-                publishedBinding(actor, source, binding.getId(), bindingRevision);
+                publishedBinding(actor, source, binding, bindingRevision);
         if (resolved == null) AppAccess.deny();
         JSONObject config = JSON.parseObject(binding.getDataString());
         WorkflowSchema.contract(config);
@@ -316,13 +326,17 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
         String requestId = hash(actor.subject() + "\n" + sub.id() + "\n" + input.clientRequestId());
         String fingerprint = hash(binding.getId() + "\n" + bindingRevision + "\n" + serialized);
         RequestContext previous = store.findRequest(requestId);
+        var scope = access.handlerScope(source.appId());
         if (previous != null) {
+            scope.require(
+                    Objects.requireNonNullElse(previous.handlerGrant(), binding.getHandler()));
             if (!previous.inputDigest().equals(fingerprint))
                 throw error(HttpStatus.CONFLICT, "Idempotency key reused with different input");
             return receipt(previous);
         }
-        var handler = handlers.resolve(binding.getHandler());
-        if (handler == null || !"workflow".equals(handler.getExec()))
+        var catalog = handlers.catalog();
+        var handler = catalog.require(scope, binding.getHandler());
+        if (!"workflow".equals(handler.getExec()))
             throw error(HttpStatus.NOT_FOUND, "Workflow handler unavailable");
         if (startUrl == null || startUrl.isBlank() || users.findByUserName(engineUser) == null)
             throw error(
@@ -345,7 +359,7 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
                         startUrl
                                 + "/manifest?handler="
                                 + java.net.URLEncoder.encode(
-                                        binding.getHandler(), StandardCharsets.UTF_8);
+                                        handler.executionTarget(), StandardCharsets.UTF_8);
                 JSONObject manifest =
                         http.execute(
                                 manifestUrl,
@@ -382,7 +396,8 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
                         bindingRevision,
                         resolved.outputs(),
                         deadline,
-                        fingerprint);
+                        fingerprint,
+                        catalog.grant(scope, handler));
         ReplyRouter.Dispatch dispatch;
         try {
             dispatch = router.register(context, engineUser);
@@ -399,7 +414,7 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
         JSONObject payload = new JSONObject();
         payload.put("contractVersion", "2");
         payload.put("workflowRevision", workflowRevision);
-        payload.put("handler", binding.getHandler());
+        payload.put("handler", handler.executionTarget());
         payload.put(
                 "source",
                 Map.of(

@@ -62,7 +62,8 @@ class PublishedBindingSnapshotTest {
         when(routes.findAllByAppIdAndPageId("app", "page")).thenReturn(List.of(binding));
         when(panels.findAllByPageId("page")).thenReturn(List.of());
         service.publishApp("app");
-        verify(registry).requireRegistered(java.util.Set.of("double-quantity"));
+        verify(registry)
+                .requireRegistered(java.util.Set.of("double-quantity"), access.handlerScope("app"));
         verify(routes).findAllByAppIdAndPageId("app", "page");
         ArgumentCaptor<PageRouteClient> saved = ArgumentCaptor.forClass(PageRouteClient.class);
         verify(publishedRoutes).save(saved.capture());

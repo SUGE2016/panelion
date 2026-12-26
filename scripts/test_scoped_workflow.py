@@ -10,6 +10,8 @@ from service_fixture import ServiceFixture, free_port
 def main():
     captured = []
     tab = {"id": "double", "type": "tab", "label": "Double"}
+    handler_id = "bd8ededa-312b-48d3-9895-bbf526096220"
+    tab["info"] = json.dumps({"kanban": {"namespace": "math", "handlerId": handler_id}})
     flows = [tab]
     manifests = []
     deployed = ["sha256:" + "a" * 64]
@@ -120,12 +122,18 @@ def main():
                         "data": {},
                     },
                 )
-                call("/api/access/apps/" + app["id"] + "/handler-grants", "PUT", ["double"])
+                ref = "double" if index else handler_id
+                access = "/api/access/apps/" + app["id"]
+                call(access + "/handler-grants", "PUT", [ref])
+                descriptor = call(access + "/handlers")[0]
+                assert (
+                    descriptor["id"] == handler_id and descriptor["qualifiedName"] == "math.double"
+                )
                 binding = call(
                     "/app/event",
                     "POST",
                     {
-                        "handler": "double",
+                        "handler": ref,
                         "eventName": "calculate",
                         "enabled": True,
                         "target": {
@@ -268,10 +276,12 @@ def main():
             for entries, status in (([], 404), ([tab, tab], 409)):
                 flows[:] = entries
                 call("/app/publishApp", "POST", {"id": apps[0]["id"]}, status=status)
-                assert call(targets) == published
                 start(alice, a, status=status)
                 assert not manifests and not captured
             flows[:] = [tab]
+            assert call(targets) == published
+            assert published["items"][0]["handler"] == "double"
+            assert published["items"][0]["handlerId"] == handler_id
             print("PASS: missing or duplicate handlers preserve release and prevent dispatch")
             for invalid in ({}, {"quantity": "7"}, {"quantity": 0}, {"quantity": 7, "extra": 1}):
                 call(
@@ -338,7 +348,21 @@ def main():
                 "PASS: manifest redirects rejected; deploy race and duplicate rejected request stay rejected",
                 flush=True,
             )
+            other = {"id": "other", "type": "tab", "namespace": "vision", "handlerName": "double"}
+            flows.append(other)
+            grant_path = "/api/access/apps/" + apps[1]["id"] + "/handler-grants"
+            assert not call("/api/access/apps/" + apps[1]["id"] + "/handlers")
+            start(bob, b, binding=1, status=409)
+            call(grant_path, "PUT", ["math.double", "vision.double"])
+            options = call("/api/access/apps/" + apps[1]["id"] + "/handlers")
+            assert {h["qualifiedName"] for h in options} == {"math.double", "vision.double"}
+            assert len({h["id"] for h in options}) == 2
+            assert all("double" not in h["aliases"] for h in options)
+            call("/app/publishApp", "POST", {"id": apps[1]["id"]}, status=409)
+            print("PASS: two namespaces coexist, ambiguous legacy grants and bindings fail closed")
             first = start(alice, a)
+            assert captured[0]["handler"] == "double"
+            call(grant_path, "PUT", ["double"])
             assert "callbackKey" not in json.dumps(first)
             flows.clear()
             assert start(alice, a)["executionId"] == first["executionId"] and len(captured) == 1

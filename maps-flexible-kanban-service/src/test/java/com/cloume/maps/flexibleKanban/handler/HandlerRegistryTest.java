@@ -91,4 +91,54 @@ class HandlerRegistryTest {
         verify(local).execute(event, route);
         verify(provider, never()).start(any(), any(), any());
     }
+
+    @Test
+    void sameAliasInDifferentNamespacesRequiresAnExplicitChoice() {
+        var local = service("calculate");
+        local.descriptor().setNamespace("math");
+        ReflectionTestUtils.setField(registry, "serviceHandlers", List.of(local));
+        var flow = new JSONObject();
+        flow.put("name", "flow-42");
+        flow.put("handlerName", "calculate");
+        flow.put("namespace", "vision");
+        String id = "13c6f374-9fc9-46d2-9024-0342f2f7ba11";
+        flow.put("handlerId", id);
+        when(provider.listHandlers()).thenReturn(List.of(flow));
+        assertEquals(4, registry.list().size());
+        assertEquals(id, registry.resolve("vision.calculate").getId());
+        assertEquals(
+                "math.calculate", registry.resolve(local.descriptor().getId()).getQualifiedName());
+        assertThrows(ResponseStatusException.class, () -> registry.execute(event, route));
+        when(access.handlerScope("app"))
+                .thenReturn(new AppAccess.HandlerScope(false, Set.of("calculate")));
+        assertTrue(registry.listForApp("app").isEmpty());
+        route.setHandler(id);
+        assertThrows(ResponseStatusException.class, () -> registry.execute(event, route));
+        verify(provider, never()).start(any(), any(), any());
+        when(access.handlerScope("app")).thenReturn(new AppAccess.HandlerScope(false, Set.of(id)));
+        assertEquals(1, registry.listForApp("app").size());
+        flow.put("name", "new-target");
+        flow.put("handlerName", "renamed");
+        assertEquals(EventResult.OK, registry.execute(event, route));
+        verify(provider).start(eq("new-target"), same(event), any());
+        verify(local, never()).execute(any(), any());
+    }
+
+    @Test
+    void duplicateIdAndDuplicateQualifiedNameAreBothRejected() {
+        var a = service("calculate");
+        var b = service("calculate");
+        a.descriptor().setNamespace("math");
+        b.descriptor().setNamespace("vision");
+        ReflectionTestUtils.setField(registry, "serviceHandlers", List.of(a, b));
+        route.setHandler(b.descriptor().getId());
+        registry.execute(event, route);
+        verify(b).execute(event, route);
+        verify(a, never()).execute(any(), any());
+        b.descriptor().setId(a.descriptor().getId());
+        assertThrows(ResponseStatusException.class, registry::list);
+        b.descriptor().setId("13c6f374-9fc9-46d2-9024-0342f2f7ba11");
+        b.descriptor().setNamespace("math");
+        assertThrows(ResponseStatusException.class, registry::list);
+    }
 }

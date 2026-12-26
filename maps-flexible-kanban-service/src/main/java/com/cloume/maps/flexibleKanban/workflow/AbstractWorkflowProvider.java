@@ -105,6 +105,9 @@ public abstract class AbstractWorkflowProvider implements WorkflowProvider {
         if (from == null || to == null) {
             return;
         }
+        for (String key : List.of("handlerId", "namespace", "handlerName")) {
+            if (from.containsKey(key)) to.put(key, from.getString(key));
+        }
         putNames(to, "args", from.get("args"));
         putNames(to, "inputs", from.get("inputs"));
         putNames(to, "outputs", from.get("outputs"));
