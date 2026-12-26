@@ -24,6 +24,14 @@ class LoginBoundaryTest(unittest.TestCase):
     def tearDown(self):
         idp.sessions.clear()
 
+    def test_panelion_brand_is_limited_to_registered_kanban_client(self):
+        with patch.dict(idp.CLIENTS, {"kanban": ["https://board.example/callback"]}):
+            page = idp._login_page("", "client_id=kanban&state=abc")
+            self.assertIn("统一登录 · Panelion", page.body.decode())
+            self.assertIn(b"client_id=kanban&amp;state=abc", page.body)
+            self.assertNotIn(b"Panelion", idp._login_page("", "client_id=other").body)
+            self.assertIn(b"Panelion", idp.login("test", "bad", "client_id=kanban").body)
+
     def test_unicode_password_can_login(self):
         response = idp.login("test", "密码", "client_id=kanban")
         self.assertEqual(302, response.status_code)
