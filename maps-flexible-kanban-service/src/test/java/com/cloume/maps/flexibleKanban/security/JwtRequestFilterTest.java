@@ -4,9 +4,7 @@ import com.cloume.maps.flexibleKanban.dao.UserRepository;
 import com.cloume.maps.flexibleKanban.model.UserInfo;
 import com.cloume.maps.flexibleKanban.service.AuthTokenService;
 import com.cloume.maps.flexibleKanban.utils.JwtUtil;
-import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.MalformedJwtException;
+import com.nimbusds.jwt.JWTClaimsSet;
 import java.util.Date;
 import jakarta.servlet.FilterChain;
 import org.junit.jupiter.api.AfterEach;
@@ -29,11 +27,14 @@ class JwtRequestFilterTest {
 
     @AfterEach void clearContext() { SecurityContextHolder.clearContext(); }
 
-    private Claims validClaims() {
+    private void validClaims() {
+        validClaims(new Date(System.currentTimeMillis() + 60000));
+    }
+
+    private void validClaims(Date expiry) {
         request.addHeader("Authorization", "Bearer test");
-        Claims claims = Jwts.claims().setSubject("admin").setExpiration(new Date(System.currentTimeMillis() + 60000));
+        JWTClaimsSet claims = new JWTClaimsSet.Builder().subject("admin").expirationTime(expiry).build();
         when(jwt.parseSigned("test")).thenReturn(claims);
-        return claims;
     }
 
     private void rejects() throws Exception {
@@ -51,7 +52,7 @@ class JwtRequestFilterTest {
     }
     @Test void malformedTokenReturnsJsonUnauthorized() throws Exception {
         request.addHeader("Authorization", "Bearer broken");
-        when(jwt.parseSigned("broken")).thenThrow(new MalformedJwtException("invalid"));
+        when(jwt.parseSigned("broken")).thenThrow(new IllegalArgumentException("invalid"));
         rejects();
     }
     @Test void unsupportedSchemeIsRejected() throws Exception {
@@ -59,11 +60,11 @@ class JwtRequestFilterTest {
         rejects();
     }
     @Test void expiredTokenIsRejected() throws Exception {
-        validClaims().setExpiration(new Date(0));
+        validClaims(new Date(0));
         rejects();
     }
     @Test void tokenWithoutExpirationIsRejected() throws Exception {
-        validClaims().setExpiration(null);
+        validClaims(null);
         rejects();
     }
     @Test void revokedTokenIsRejected() throws Exception {

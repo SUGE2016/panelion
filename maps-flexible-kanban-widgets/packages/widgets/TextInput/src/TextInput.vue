@@ -9,6 +9,7 @@
       :class="{ 'sr-only': hideField }"
       @input="onInput"
       @keydown="onKeydown"
+      @blur="resetSequence"
     />
   </section>
 </template>
@@ -47,20 +48,22 @@ export default {
     placeholder: { type: String, default: "" },
   },
   data() {
-    return { value: "", configPlaceholder: "", configHidden: false, configIdle: true };
+    return { value: "", configPlaceholder: "", configHidden: false, configIdle: true, submitKey: "Enter",
+      scanPrefix: "", scanSuffix: "", scanKeys: [] };
   },
   computed: {
     isDisabled() { return isTrue(this.widgetstate); },
     hideField() {
-      return !this.widgetstate && this.configHidden;
+      return !this.isDisabled && this.configHidden;
     },
     wantIdle() {
-      return !this.widgetstate && this.configIdle;
+      return !this.isDisabled && this.configIdle;
     },
     placeholderText() {
       const fromConfig = this.configPlaceholder && String(this.configPlaceholder).trim();
       const fromProp = this.placeholder && String(this.placeholder).trim();
-      return fromConfig || fromProp || "输入后回车";
+      const hint = { Enter: "输入后回车", Tab: "输入后按 Tab", Either: "输入后按回车或 Tab" };
+      return fromConfig || fromProp || hint[this.submitKey] || "请扫码";
     },
   },
   created() {
@@ -85,63 +88,105 @@ export default {
       const saved = next && typeof next === "object" ? Object.assign({}, next, next.config || {}) : readConfig(this.id);
       this.configPlaceholder = saved.placeholder != null ? String(saved.placeholder) : "";
       this.configHidden = isTrue(saved.hidden);
+      this.submitKey = ["Tab", "Either", "Custom", "Text"].includes(saved.submitKey) ? saved.submitKey : "Enter";
+      this.scanPrefix = String(saved.scanPrefix || "");
+      this.scanSuffix = String(saved.scanSuffix || "");
+      this.scanKeys = String(saved.scanKeys || "").split(/\s+/).filter(Boolean);
+      this.resetSequence();
       this.configIdle = saved.idleCapture == null ? true : !isFalse(saved.idleCapture);
     },
     bindIdle() {
       this.unbindIdle();
       if (!this.wantIdle || typeof window === "undefined") return;
-      if (window.__kbIdleTextInput && window.__kbIdleTextInput !== this) return;
+      // Separately bundled widget instances share a single ordered list per window.
+      const inputs = window.__kbIdleInputs || (window.__kbIdleInputs = new Set());
+      inputs.add(this);
+      this._idleBound = true;
+      if (!window.__kbIdleTextInput) this.takeIdle();
+    },
+    takeIdle() {
       window.__kbIdleTextInput = this;
       window.addEventListener("keydown", this._onIdleKey, true);
-      this._idleBound = true;
     },
     unbindIdle() {
-      if (!this._idleBound || typeof window === "undefined") return;
-      window.removeEventListener("keydown", this._onIdleKey, true);
+      if (!this._idleBound) return;
       this._idleBound = false;
-      if (window.__kbIdleTextInput === this) window.__kbIdleTextInput = null;
+      const inputs = window.__kbIdleInputs;
+      inputs.delete(this);
+      if (window.__kbIdleTextInput !== this) return;
+      window.removeEventListener("keydown", this._onIdleKey, true);
+      window.__kbIdleTextInput = null;
+      const next = inputs.values().next().value;
+      if (next) next.takeIdle();
     },
     focusField() {
       const el = this.$refs.field;
       if (el && typeof el.focus === "function") el.focus();
     },
+    resetSequence() {
+      this._keyIndex = 0;
+    },
+    payload() {
+      const raw = String(this.value || "");
+      if (!raw.startsWith(this.scanPrefix) || !raw.endsWith(this.scanSuffix)) return "";
+      return raw.slice(this.scanPrefix.length, raw.length - this.scanSuffix.length).trim();
+    },
     onInput(event) {
-      const raw = event && event.target ? event.target.value : "";
-      this.value = raw;
+      this.resetSequence();
+      this.value = event.target.value;
       this._fresh = false;
-      const api = host();
-      if (api.setValue) api.setValue(this.id, raw);
-    },
-    onKeydown(event) {
-      if (!event || !isEnter(event)) return;
-      event.preventDefault();
-      this.submit();
-    },
-    onIdleKey(event) {
-      if (!this.wantIdle || !event || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
-      if (isEditableTarget(event)) return;
-      if (isEnter(event)) {
-        if (!String(this.value || "").trim()) return;
-        event.preventDefault();
+      if (this.submitKey === "Text" && this.scanSuffix && !event.isComposing && this.payload()) {
         this.submit();
         return;
       }
-      if (!event.key || event.key.length !== 1) return;
-      event.preventDefault();
-      if (this._fresh) this.value = "";
-      this._fresh = false;
-      this.value += event.key;
       const api = host();
       if (api.setValue) api.setValue(this.id, this.value);
     },
+    consumeKey(event) {
+      if (!event || this.isDisabled || event.isComposing || event.keyCode === 229 ||
+          event.repeat || event.defaultPrevented || event.ctrlKey || event.metaKey ||
+          event.altKey || event.shiftKey || this._fresh || !this.payload()) return false;
+      const key = isEnter(event) ? "Enter" : event.key;
+      if (this.submitKey === "Custom") {
+        if (!this.scanKeys.length) return false;
+        if (key !== this.scanKeys[this._keyIndex]) this.resetSequence();
+        if (key !== this.scanKeys[this._keyIndex]) return false;
+        event.preventDefault();
+        if (++this._keyIndex === this.scanKeys.length) this.submit();
+        return true;
+      }
+      if (this.submitKey === "Text") return false;
+      if (this.submitKey === "Either" ? key !== "Enter" && key !== "Tab" : key !== this.submitKey) return false;
+      event.preventDefault();
+      this.submit();
+      return true;
+    },
+    onKeydown(event) {
+      this.consumeKey(event);
+    },
+    onIdleKey(event) {
+      if (!this.wantIdle || !event || event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
+          event.repeat || event.ctrlKey || event.metaKey || event.altKey || isEditableTarget(event)) return;
+      if (this.consumeKey(event)) return;
+      if (!event.key || Array.from(event.key).length !== 1) return;
+      event.preventDefault();
+      this.onInput({ target: { value: (this._fresh ? "" : this.value) + event.key } });
+    },
     submit() {
-      if (this.widgetstate) return;
-      const value = String(this.value || "").trim();
+      if (this.isDisabled) return;
+      const value = this.payload();
       if (!value) return;
+      this.resetSequence();
+      this.value = value;
+      this._fresh = true;
+      const field = this.$refs && this.$refs.field;
+      if (field && field === document.activeElement) {
+        field.value = value;
+        field.select();
+      }
       const api = host();
       if (api.setValue) api.setValue(this.id, value);
       if (api.emit) api.emit({ id: this.id, name: "submit" });
-      this._fresh = true;
     },
   },
 };

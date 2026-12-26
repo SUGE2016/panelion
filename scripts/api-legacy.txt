@@ -1,0 +1,113 @@
+product-path DELETE /app
+product-path DELETE /app/event
+product-path DELETE /pages
+product-path DELETE /theme
+product-path DELETE /widgetGroups
+product-path DELETE /widgets
+product-path DELETE /widgets/delete
+product-path GET /api/access/apps/{appId}/editor
+product-path GET /api/access/apps/{appId}/grants
+product-path GET /api/access/mode
+product-path GET /app/event
+product-path GET /app/list
+product-path GET /app/package
+product-path GET /auth/sso
+product-path GET /auth/sso/callback
+product-path GET /config/mq
+product-path GET /file/download/{fileName}
+product-path GET /file/image
+product-path GET /file/imageimage
+product-path GET /file/path
+product-path GET /file/script
+product-path GET /file/scriptscript
+product-path GET /handlers
+product-path GET /nav
+product-path GET /pages
+product-path GET /pages/{pageId}
+product-path GET /pages/{pageId}/panels/{panelId}
+product-path GET /panels
+product-path GET /realtime/stream
+product-path GET /theme
+product-path GET /user/detail
+product-path GET /widgetGroups
+product-path GET /widgets
+product-path GET /widgets/download/{widgetId}
+product-path GET /widgets/list
+product-path GET /widgets/list/{groupId}
+product-path GET /widgets/{widgetId}
+product-path GET /workflow
+product-path GET /workflow/records
+product-path GET /workflow/records/latest
+product-path GET /workflow/{definitionId}
+product-path POST /app
+product-path POST /app/event
+product-path POST /app/package
+product-path POST /app/publishApp
+product-path POST /auth/login
+product-path POST /auth/logout
+product-path POST /auth/register
+product-path POST /pages
+product-path POST /panelsForPage/{panel-id}
+product-path POST /panelsForPage/{panel-id}/insert
+product-path POST /panelsForPage/{panel-id}/merge
+product-path POST /panelsForPage/{panel-id}/remove
+product-path POST /panelsForPage/{panel-id}/split
+product-path POST /theme
+product-path POST /widgetGroups
+product-path POST /widgets
+product-path POST /widgets/create
+product-path POST /widgets/event
+product-path POST /widgets/import
+product-path POST /workflow/callback
+product-path PUT /api/access/apps/{appId}/grants/{subject}
+product-path PUT /app
+product-path PUT /file
+product-path PUT /file/upload
+product-path PUT /pages
+product-path PUT /pages/recover
+product-path PUT /theme
+product-path PUT /widgetGroups
+product-path PUT /widgets
+product-path PUT /widgets/update
+product-query DELETE /app appId
+product-query DELETE /pages pageId
+product-query DELETE /widgetGroups groupId
+product-query DELETE /widgets widgetId
+product-query DELETE /widgets/delete widgetRelationId
+product-query GET /api/v2/workflow/executions/{id}/results subscriptionId
+product-query GET /api/v2/workflow/executions/{id}/stream subscriptionId
+product-query GET /api/v2/workflow/targets appId
+product-query GET /api/v2/workflow/targets pageId
+product-query GET /app/event appId
+product-query GET /app/event eventName
+product-query GET /app/event pageId
+product-query GET /app/event widgetId
+product-query GET /app/list appType
+product-query GET /app/list isRelease
+product-query GET /app/list isRemoved
+product-query GET /app/package appId
+product-query GET /file/image fileName
+product-query GET /file/imageimage fileName
+product-query GET /file/path fileName
+product-query GET /file/script fileName
+product-query GET /file/scriptscript fileName
+product-query GET /pages appId
+product-query GET /pages disableSelect
+product-query GET /pages isRemove
+product-query GET /panels idType
+product-query GET /theme isRemoved
+product-query GET /user/detail userID
+product-query PUT /app appId
+product-query PUT /file fileType
+product-query PUT /file/upload fileType
+product-query PUT /pages pageId
+product-query PUT /pages/recover pageId
+product-query PUT /widgetGroups groupId
+product-query PUT /widgets/update widgetId
+product-resource DELETE /widgets/delete
+product-resource GET /app/list
+product-resource GET /widgets/list
+product-resource GET /widgets/list/{groupId}
+product-resource POST /panelsForPage/{panel-id}/remove
+product-resource POST /widgets/create
+product-resource PUT /widgets/update

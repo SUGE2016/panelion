@@ -29,7 +29,7 @@ class WorkflowFeedTest {
 
         assertEquals(3, ledger.list(0, 100).size());
         assertEquals(0, fanout.joined);
-        feed.open();
+        feed.open("{}");
         assertEquals(1, fanout.joined);
         assertEquals(2, fanout.sent.size());
         assertTrue(fanout.sent.get(0).contains("job-1"));
@@ -123,7 +123,8 @@ class WorkflowFeedTest {
         private boolean failBroadcast;
 
         @Override
-        public SseEmitter join() {
+        public SseEmitter join(List<String> replay, String status) {
+            sent.addAll(replay);
             joined++;
             return null;
         }
@@ -136,9 +137,6 @@ class WorkflowFeedTest {
             broadcast.add(json);
         }
 
-        @Override
-        public void send(SseEmitter emitter, String json) {
-            sent.add(json);
-        }
+
     }
 }

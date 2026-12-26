@@ -10,6 +10,7 @@ export function ringOffset(remainRatio: number) {
 }
 
 export type SsoMode = {
+  providerName?: string
   enabled?: boolean
   disableLocalLogin?: boolean
   loginStyle?: string
@@ -17,6 +18,7 @@ export type SsoMode = {
 }
 
 export type SsoState = {
+  providerName: string
   enabled: boolean
   disableLocalLogin: boolean
   autoJumping: boolean
@@ -46,6 +48,7 @@ export function createLoginSso(options: {
   let timer: ReturnType<typeof setInterval> | null = null
   let startedAt = 0
   const state: SsoState = {
+    providerName: '',
     enabled: false,
     disableLocalLogin: false,
     autoJumping: false,
@@ -106,6 +109,7 @@ export function createLoginSso(options: {
         const candidate = isRecord(res) && 'result' in res ? res.result : res
         if (isRecord(candidate)) {
           mode = {
+            providerName: typeof candidate.providerName === 'string' ? candidate.providerName.trim() : '',
             enabled: candidate.enabled === true,
             disableLocalLogin: candidate.disableLocalLogin === true,
             loginStyle: typeof candidate.loginStyle === 'string' ? candidate.loginStyle : undefined,
@@ -117,6 +121,7 @@ export function createLoginSso(options: {
       mode = {}
     }
     const applied = applySsoMode(mode, options.fallbackOidc)
+    state.providerName = mode.providerName || ''
     state.enabled = applied.enabled
     state.disableLocalLogin = applied.disableLocalLogin
     if (applied.authorizePath) {

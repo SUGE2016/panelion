@@ -17,7 +17,11 @@ async function api(path, method, body, signal) {
     body: body === undefined ? undefined : JSON.stringify(body),
     signal,
   });
-  if (!response.ok) throw new Error("请求失败：" + response.status);
+  if (!response.ok) {
+    const error = new Error("HTTP " + response.status);
+    error.status = response.status;
+    throw error;
+  }
   return response.json();
 }
 export function matchesReply(frame, expected, after) {

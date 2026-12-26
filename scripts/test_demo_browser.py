@@ -12,8 +12,42 @@ from playwright.sync_api import expect, sync_playwright
 from service_fixture import ROOT, ServiceFixture
 
 
+def check_shell_embeds(page, service):
+    page.set_viewport_size({"width": 1440, "height": 1000})
+    page.route(
+        "https://reports.example/**",
+        lambda route: route.fulfill(content_type="text/html", body="<p>Report ready</p>"),
+    )
+    page.evaluate("""localStorage.setItem('kanban.shellEmbeds', JSON.stringify([
+        {id:'local', name:'Local report', embed:{src:'https://reports.example/view'}}
+    ]))""")
+    page.goto(page.url.split("#")[0] + "#/settings")
+    page.locator(".row").filter(has_text="Local report").get_by_role("button").click(timeout=15000)
+    page.locator(".drawer-stack .confirm").click()
+    expect(page.locator(".embed-row .label")).to_have_text("Local report")
+    token = service.login()["access_token"]
+    path = "/settings/shell-embeds"
+    item = service.call(path, token=token)[1]["result"][0]
+    assert item["id"] != "local"
+    page.goto(page.url.split("#")[0] + "#/frame/" + item["id"])
+    frame = page.frame_locator('iframe[title="Local report"]')
+    expect(frame.get_by_text("Report ready")).to_be_visible()
+    frame.locator("p").evaluate("element => element.textContent = 'Batch 958'")
+    base = page.url.split("#")[0]
+    page.goto(base + "#/apps")
+    expect(page.locator('iframe[title="Local report"]')).to_be_hidden()
+    page.goto(base + "#/frame/" + item["id"])
+    expect(frame.get_by_text("Batch 958")).to_be_visible()
+    page.reload()
+    expect(frame.get_by_text("Report ready")).to_be_visible()
+    service.call(path + "/" + item["id"], "DELETE", token=token)
+    page.reload()
+    expect(page).to_have_url(page.url.split("#")[0] + "#/apps")
+    expect(page.locator('iframe[title="Local report"]')).to_have_count(0)
+
+
 def main():
-    with ServiceFixture() as service:
+    with ServiceFixture({"KANBAN_SHELL_EMBED_ORIGINS": "https://reports.example"}) as service:
         spec = importlib.util.spec_from_file_location("demo", ROOT / "examples/create_demo.py")
         demo = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(demo)
@@ -77,6 +111,7 @@ def main():
                     page.get_by_role("button", name="登录", exact=True).click()
                     page.get_by_text("通用生产看板", exact=True).click(timeout=30000)
                     dashboard = page.locator("hqit-demo-dashboard")
+                    expect(dashboard.locator(".eyebrow")).to_have_text("Panelion", timeout=30000)
                     expect(dashboard.get_by_role("heading", name="生产运营总览")).to_be_visible(
                         timeout=30000
                     )
@@ -91,9 +126,10 @@ def main():
                     expect(dashboard.locator("[data-completed]")).to_have_text("946", timeout=30000)
                     page.set_viewport_size({"width": 768, "height": 1000})
                     expect(dashboard.get_by_role("heading", name="生产运营总览")).to_be_visible()
+                    check_shell_embeds(page, service)
                     assert not errors, errors
                     print(
-                        "PASS: Viewer login, published dashboard, batch action, reload, tablet viewport; no JavaScript errors"
+                        "PASS: Viewer login, published dashboard, batch action, reload, tablet viewport, menu import and removal; no JavaScript errors"
                     )
                     manager_dist = ROOT / "maps-flexible-kanban-manager/dist"
                     if not (manager_dist / "index.html").is_file():

@@ -45,7 +45,6 @@ function sassUse(projectRoot) {
         includePaths: [
           path.resolve(projectRoot, "src"),
           path.resolve(projectRoot, "packages"),
-          path.join(__dirname, "sass-root"),
         ],
         silenceDeprecations: ["legacy-js-api", "import"],
       },

@@ -34,7 +34,7 @@
                   </span>
                   <!-- 淡色的遮罩层 -->
                   <div class="mask-style" v-if="selectcomid == comitem.id"></div>
-                  <AsyncComponent :id="comitem.id" :pageId="divitem.pageId" :ref="comitem.id" :url="comitem.src"
+                  <AsyncComponent :id="comitem.id" :pageId="divitem.pageId" :ref="comitem.id" :url="comitem.src" :revision="comitem.version"
                     :name="comitem.componentName" :listen="comitem.listen" :listenEvent="comitem.listenEvent || comitem.listen" :emits="comitem.emits" :listens="comitem.listens" @init="init" :widgetstate="widgetstate"></AsyncComponent>
                 </div>
               </el-tooltip>
@@ -67,7 +67,7 @@
                 <i class="iconfont icon-deleting mapsicon"></i>
               </span>
               <div class="mask-style" v-if="selectcomid == comitem.id"></div>
-              <AsyncComponent :ref="comitem.id" :id="comitem.id" :pageId="comitem.pageId" :url="comitem.src"
+              <AsyncComponent :ref="comitem.id" :id="comitem.id" :pageId="comitem.pageId" :url="comitem.src" :revision="comitem.version"
                 :name="comitem.componentName" :listen="comitem.listen" :listenEvent="comitem.listenEvent || comitem.listen" :emits="comitem.emits" :listens="comitem.listens" @init="init" :widgetstate="widgetstate"></AsyncComponent>
             </div>
           </el-tooltip>

@@ -85,11 +85,13 @@ public class PanelForPageClient {
     /**
      * 组件ids
      */
+    @jakarta.persistence.Column(columnDefinition = "text")
     private String componentIds = "";
 
     /**
      * 前端显示用jsonString
      */
+    @jakarta.persistence.Column(columnDefinition = "text")
     private String stylesString = "{\"border\":1,\"display\":\"\",\"height\":100,\"padding\":1,\"width\":100}";
 
     /**

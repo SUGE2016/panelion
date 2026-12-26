@@ -1,0 +1,16 @@
+// Element Plus 主题变量覆盖
+// 从 theme.scss 导入主题变量并覆盖 Element Plus 默认变量
+// 参考: https://element-plus.org/zh-CN/guide/theming.html
+
+@use '../theme.scss' as *;
+
+@forward 'element-plus/theme-chalk/src/common/var.scss' with (
+  $colors: $element-colors,
+  // 可以在这里添加更多变量覆盖
+  // $border-radius: (
+  //   'base': $border-radius-base,
+  //   'small': $border-radius-sm,
+  //   'round': $border-radius-round,
+  //   'circle': $border-radius-circle,
+   // ),
+);

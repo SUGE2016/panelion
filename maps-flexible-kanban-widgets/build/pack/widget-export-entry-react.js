@@ -5,7 +5,7 @@ const component = loaded && loaded.default ? loaded.default : loaded;
 const name = __WIDGET_NAME__;
 const tag = __WIDGET_TAG__;
 
-function defineWidget() {
+function defineWidget(tag) {
   if (typeof customElements === "undefined") return;
   if (customElements.get(tag)) return;
 
@@ -28,9 +28,8 @@ function defineWidget() {
   );
 }
 
-defineWidget();
-
 module.exports = {
+  register: defineWidget,
   format: "custom-element",
   tag: tag,
   name: name,
