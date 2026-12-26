@@ -5,7 +5,11 @@ from service_fixture import ServiceFixture
 
 def run(mode):
     with ServiceFixture(
-        {"KANBAN_ACCESS_MODE": mode, "KANBAN_WORKFLOW_EDITOR_URL": "https://flows.example/red/"}
+        {
+            "KANBAN_ACCESS_MODE": mode,
+            "KANBAN_WORKFLOW_EDITOR_URL": "https://flows.example/red/",
+            "KANBAN_SHELL_EMBED_ORIGINS": "https://reports.example,http://localhost:3100",
+        }
     ) as service:
         admin = service.login()["access_token"]
         for name in ("alice", "bob"):
@@ -23,6 +27,10 @@ def run(mode):
                 assert data["code"] == 0, (path, data)
                 return data.get("result")
             return data
+
+        draft = call("/theme", "POST", {"name": "Unused theme", "global": {}})
+        call("/theme?id=" + draft["id"], "DELETE")
+        assert all(row["id"] != draft["id"] for row in call("/theme"))
 
         apps, pages = [], []
         for name in ("A", "B"):
@@ -43,11 +51,73 @@ def run(mode):
             pages.append(page)
         a, b = (item["id"] for item in apps)
         pa, pb = (item["id"] for item in pages)
+        menus = "/settings/shell-embeds"
+        item = {
+            "id": "report",
+            "name": "Report",
+            "appId": a,
+            "embed": {"src": "https://reports.example:443/view#/report"},
+        }
+        assert call("/nav")["manageEmbeds"] and not call("/nav", token=alice)["manageEmbeds"]
+        call(menus, token="", status=401)
+        call(menus + "?scope=other", token=bob, status=403)
+        for url in (
+            "javascript:alert(1)",
+            "//reports.example",
+            "https://reports.example.invalid",
+            "https://reports.example:444",
+            "https://user@reports.example",
+            "http://reports.example",
+            "http://localhost:3101",
+            "https:////reports.example",
+        ):
+            call(menus, "POST", {**item, "embed": {"src": url}}, status=400)
+        call(menus, "POST", {**item, "appId": "missing"}, status=400)
+        if mode == "controlled":
+            call(menus, "POST", {**item, "appId": ""}, status=400)
+        saved = call(menus, "POST", item)
+        assert saved["embed"]["src"] == item["embed"]["src"]
+        path = menus + "/report"
+        call(menus, "POST", item, alice, 403)
+        call(path, "PUT", item, alice, 403)
+        call(path, "DELETE", None, alice, 403)
+        call(menus, "PUT", [], alice, 403)
+        hidden = {
+            **item,
+            "id": "other",
+            "visible": False,
+            "embed": {"src": "http://localhost:3100"},
+        }
+        assert [r["id"] for r in call(menus, "PUT", [hidden, item])] == ["other", "report"]
+        call(menus, "PUT", [item, item], status=400)
+        assert [r["id"] for r in call(menus)] == ["other", "report"]
+        assert [r["id"] for r in call(menus + "?visibleOnly=true")] == ["report"]
+        call(path, "DELETE")
+        call(menus, "POST", item)
+        call(path, "PUT", {**item, "visible": False})
+        assert call(menus + "?visibleOnly=true") == []
+        call(path, "PUT", item)
+        if mode == "shared":
+            assert [r["id"] for r in call(menus, token=alice)] == ["report"]
+        else:
+            assert call(menus, token=alice) == []
+            grant = "/api/access/apps/" + a + "/grants/alice"
+            call(grant, "PUT", ["read"])
+            assert [r["id"] for r in call(menus, token=alice)] == ["report"]
+            assert call(menus + "?visibleOnly=false", token=bob) == []
+            call(grant, "PUT", [])
+            assert call(menus, token=alice) == []
         endpoint = "/api/access/apps/" + a + "/editor"
         call(endpoint, token="", status=401)
         assert call(endpoint)["url"] == "https://flows.example/red/"
         if mode == "shared":
             assert call(endpoint, token=alice)["enabled"]
+            service.service_environment["KANBAN_SHELL_EMBED_ORIGINS"] = ""
+            service.restart()
+            assert call(menus, token=alice) == []
+            assert call(menus + "?visibleOnly=true") == []
+            assert all(row["blocked"] for row in call(menus))
+            call(path, "PUT", item, status=400)
             assert len(call("/app/list", token=alice)) == 2
             call("/pages/" + pb, token=alice)
             call("/api/access/apps/" + a + "/grants/alice", "PUT", ["manage"], alice, 403)

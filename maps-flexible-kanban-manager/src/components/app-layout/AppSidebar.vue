@@ -7,11 +7,11 @@
       <div class="brand">
         <div
           class="brand-mark"
-          title="柔性看板"
+          title="Panelion"
         >
           <img
-            src="@/assets/imgs/kanban-logo.svg"
-            alt="柔性看板"
+            src="/menuFavicon.png"
+            alt="Panelion"
           >
         </div>
         <div
@@ -19,7 +19,7 @@
           class="brand-copy"
         >
           <div class="brand-title">
-            柔性看板
+            Panelion
           </div>
           <div class="brand-sub">
             管理系统
