@@ -137,7 +137,7 @@ def main():
                     },
                 )
                 ref = "double" if index else handler_id
-                access = "/api/access/apps/" + app["id"]
+                access = "/api/v1/access/apps/" + app["id"]
                 call(access + "/handler-grants", "PUT", [ref])
                 descriptor = call(access + "/handlers")[0]
                 assert (
@@ -364,11 +364,11 @@ def main():
             )
             other = {"id": "other", "type": "tab", "namespace": "vision", "handlerName": "double"}
             flows.append(other)
-            grant_path = "/api/access/apps/" + apps[1]["id"] + "/handler-grants"
-            assert not call("/api/access/apps/" + apps[1]["id"] + "/handlers")
+            grant_path = "/api/v1/access/apps/" + apps[1]["id"] + "/handler-grants"
+            assert not call("/api/v1/access/apps/" + apps[1]["id"] + "/handlers")
             start(bob, b, binding=1, status=409)
             call(grant_path, "PUT", ["math.double", "vision.double"])
-            options = call("/api/access/apps/" + apps[1]["id"] + "/handlers")
+            options = call("/api/v1/access/apps/" + apps[1]["id"] + "/handlers")
             assert {h["qualifiedName"] for h in options} == {"math.double", "vision.double"}
             assert len({h["id"] for h in options}) == 2
             assert all("double" not in h["aliases"] for h in options)
@@ -484,7 +484,7 @@ def main():
             assert callback(0)[0] == 200
             assert len(history(alice, a, first["executionId"])) == 1
             assert callback(0, sequence=2)[0] == 409
-            grants = "/api/access/apps/" + apps[0]["id"] + "/handler-grants"
+            grants = "/api/v1/access/apps/" + apps[0]["id"] + "/handler-grants"
             call(grants, "PUT", [])
             call(
                 base + "/requests",
