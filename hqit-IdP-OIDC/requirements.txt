@@ -1,4 +1,6 @@
 fastapi==0.165.0
 uvicorn==0.32.1
-pyjwt==2.15.1
+PyJWT==2.15.1
 python-multipart==0.0.34
+psycopg[binary]>=3.2,<4
+cryptography>=46,<48

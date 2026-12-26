@@ -80,6 +80,14 @@ def main():
         widget = read_json(path)
         for key in ["entry", "icon"]:
             assert (path.parent / widget[key]).is_file(), (path, key)
+    # Independently packaged login pages must ship the same theme and mark.
+    viewer = ROOT / "maps-flexible-kanban-viewer"
+    manager = ROOT / "maps-flexible-kanban-manager"
+    idp = ROOT / "hqit-IdP-OIDC/static"
+    for asset in (manager / "src/assets/panelion-login.css", idp / "panelion.css"):
+        assert asset.read_text() == (viewer / "src/assets/panelion-login.css").read_text(), asset
+    for asset in (manager / "public/menuFavicon.png", idp / "panelion.png"):
+        assert asset.read_bytes() == (viewer / "public/menuFavicon.png").read_bytes(), asset
     manifest = ET.parse(ROOT / "maps-flexible-kanban-android/app/src/main/AndroidManifest.xml")
     for element in manifest.iter():
         assert not (element.text or "").strip(), element.tag

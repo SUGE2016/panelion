@@ -5,6 +5,7 @@ const KEY = "kanban.shellEmbeds";
 export function blankShellEmbed() {
   return {
     id: "",
+    appId: "",
     name: "",
     icon: "iconfont icon-page",
     visible: true,
@@ -12,7 +13,7 @@ export function blankShellEmbed() {
   };
 }
 
-export function readShellEmbeds() {
+export function readLegacyShellEmbeds() {
   var parsed = [];
   try {
     parsed = JSON.parse(localStorage.getItem(KEY) || "[]") || [];
@@ -25,39 +26,12 @@ export function readShellEmbeds() {
   });
 }
 
-export function writeShellEmbeds(list) {
-  localStorage.setItem(KEY, JSON.stringify((list || []).map(normalizeShellEmbed)));
-}
-
-export function upsertShellEmbed(item) {
-  var next = normalizeShellEmbed(item);
-  if (!next.id) next.id = makeEmbedId();
-  var list = readShellEmbeds();
-  var idx = -1;
-  for (var i = 0; i < list.length; i++) {
-    if (list[i].id === next.id) {
-      idx = i;
-      break;
-    }
-  }
-  if (idx >= 0) list.splice(idx, 1, next);
-  else list.push(next);
-  writeShellEmbeds(list);
-  return next;
-}
-
-export function removeShellEmbed(id) {
-  writeShellEmbeds(readShellEmbeds().filter(function (item) {
-    return item.id !== id;
-  }));
-}
-
 export function shellEmbedPath(id) {
   return "/frame/" + String(id || "");
 }
 
-export function shellEmbedNavItems() {
-  return readShellEmbeds().map(function (item) {
+export function shellEmbedNavItems(items) {
+  return items.map(function (item) {
     return {
       icon: item.icon || "iconfont icon-page",
       path: shellEmbedPath(item.id),
@@ -70,10 +44,6 @@ export function shellEmbedNavItems() {
       isShow: false,
     };
   });
-}
-
-function makeEmbedId() {
-  return "e" + Date.now().toString(36);
 }
 
 function normalizeShellEmbed(raw) {
