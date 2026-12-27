@@ -1,7 +1,7 @@
 package com.cloume.maps.flexibleKanban.config;
 
 import org.springframework.boot.SpringApplication;
-import org.springframework.boot.env.EnvironmentPostProcessor;
+import org.springframework.boot.EnvironmentPostProcessor;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.MapPropertySource;
 
@@ -16,7 +16,7 @@ import java.util.Map;
 public class BrokerEnvironmentPostProcessor implements EnvironmentPostProcessor {
 
     private static final String RABBIT_AUTO =
-            "org.springframework.boot.autoconfigure.amqp.RabbitAutoConfiguration";
+            org.springframework.boot.amqp.autoconfigure.RabbitAutoConfiguration.class.getName();
 
     @Override
     public void postProcessEnvironment(ConfigurableEnvironment environment, SpringApplication application) {

@@ -19,7 +19,9 @@
 
 ## 命令
 
-核心门禁：`python scripts/check.py`。Java 格式规则作用于 `scripts/java-format-files.txt` 列出的 8 个文件，使用固定版本与 SHA-256 的 google-java-format AOSP 四空格格式。
+核心门禁：`python scripts/check.py`。Java 格式规则作用于 `scripts/java-format-files.txt` 列出的文件，使用固定版本与 SHA-256 的 google-java-format AOSP 四空格格式。
+
+可选 AMQP 端到端测试使用 `python scripts/test_broker.py`。先构建 Service 和 s3box，提供 Docker。默认使用 `rabbitmq:4-management`，可通过 `KANBAN_TEST_BROKER_IMAGE` 指定兼容的管理版镜像。测试在本机临时端口启动独立实例，验证交换机消息通过已登录的 SSE 连接到达，结束时删除实例。
 
 数据库升级：`python scripts/test_database_upgrade.py`，需设置 `KANBAN_BASELINE_JAR` 并提供 Docker，详见 `UPGRADE.md`。
 
