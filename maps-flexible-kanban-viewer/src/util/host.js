@@ -2,7 +2,7 @@
  * 框架无关宿主。元件只走 window.widgetHost，不碰 Vue.prototype。
  */
 import { getPageId } from "./pageSession";
-import { runScopedWorkflow } from "./scopedWorkflow";
+import { resumeScopedWorkflows, runScopedWorkflow } from "./scopedWorkflow";
 
 function busKey(event) {
   if (!event || typeof event !== "object") return "";
@@ -210,6 +210,27 @@ export function installHost({ Vue, store, widget, bus, runtimeBase }) {
     return { data };
   }
 
+  function activePage() {
+    // Another tab may change the last selected page in localStorage.
+    const route = window.location.hash.match(/^#\/app\/([^/?]+)/);
+    return route ? route[1] : getPageId();
+  }
+
+  function deliverReply(frame) {
+    const recipient = frame.target.widgetId;
+    const output = frame.result.output;
+    if (activePage() !== frame.target.pageId || !host.listeners(output).includes(recipient)) return false;
+    const data = JSON.parse(frame.result.json);
+    const port = host.listenPort(recipient);
+    bus.$emit(recipient + "_" + port, data);
+    if (port !== output) bus.$emit(recipient + "_" + output, data);
+    return true;
+  }
+
+  function workflowError(error) {
+    if (error.name !== "AbortError") toast(Vue, error.message);
+  }
+
   function commitWorkflow(event, binding) {
     const collected = collectInputs(binding);
     if (collected.error) {
@@ -229,19 +250,8 @@ export function installHost({ Vue, store, widget, bus, runtimeBase }) {
       const appId = target.appId || appInfo.id || "";
       runScopedWorkflow({
         appId, pageId, bindingId: binding.id, data: collected.data,
-        onResult(frame) {
-          if (getPageId() !== pageId) return;
-          const recipient = frame.target.widgetId;
-          const output = frame.result.output;
-          if (!host.listeners(output).includes(recipient)) return;
-          const data = JSON.parse(frame.result.json);
-          const port = host.listenPort(recipient);
-          bus.$emit(recipient + "_" + port, data);
-          if (port !== output) bus.$emit(recipient + "_" + output, data);
-        },
-      }).catch(error => {
-        if (error.name !== "AbortError") toast(Vue, error.message);
-      });
+        onResult: deliverReply,
+      }).catch(workflowError);
       return;
     }
     // 元件不能直接打接口；宿主内部代提交 event，这是唯一的 HTTP 出口
@@ -297,6 +307,9 @@ export function installHost({ Vue, store, widget, bus, runtimeBase }) {
         if (!listenByName[name]) listenByName[name] = {};
         listenByName[name][id] = true;
       });
+      if (list.length && window.__kanbanAppId) {
+        resumeScopedWorkflows(window.__kanbanAppId, activePage(), deliverReply, workflowError);
+      }
     },
     unlisten(id) {
       const prev = listenByWidget[id] || [];
