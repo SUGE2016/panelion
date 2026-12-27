@@ -316,12 +316,19 @@ def main():
                         "pageerror",
                         lambda error: (errors.append(error.stack), print(error.stack, flush=True)),
                     )
+
+                    def open_node(node):
+                        editor.locator(".red-ui-shade:visible").wait_for(state="hidden")
+                        # Node-RED compares the two mousedown times with Date.now() and
+                        # ignores a double click if both land in the same millisecond.
+                        editor.locator(f"#{node} rect.red-ui-flow-node").dblclick(delay=50)
+                        expect(editor.locator("#dialog-form")).to_be_visible()
+
                     editor.goto(f"http://127.0.0.1:{port}/red/")
                     editor.get_by_role("button", name="No, do not enable notifications").click(
                         timeout=20000
                     )
-                    editor.locator(".red-ui-shade:visible").wait_for(state="hidden")
-                    editor.locator("#event rect.red-ui-flow-node").dblclick()
+                    open_node("event")
                     editor.locator("#panelion-editor-user").fill("alice")
                     editor.locator("#panelion-editor-password").fill("wrong-password")
                     editor.get_by_role("button", name="登录并加载应用").click()
@@ -357,8 +364,7 @@ def main():
                         editor.locator("#red-ui-header-button-deploy").click()
                     assert deployed.value.ok
                     expect(editor.get_by_text("部署成功", exact=True)).to_be_visible()
-                    editor.locator(".red-ui-shade:visible").wait_for(state="hidden")
-                    editor.locator("#event rect.red-ui-flow-node").dblclick()
+                    open_node("event")
                     expect(editor.locator("#panelion-editor-app")).to_contain_text(
                         "Scoped workflow", timeout=15000
                     )
@@ -366,8 +372,7 @@ def main():
                     editor.get_by_role("button", name="取消", exact=True).click()
                     expect(editor.locator("#dialog-form")).not_to_be_visible()
 
-                    editor.locator(".red-ui-shade:visible").wait_for(state="hidden")
-                    editor.locator("#reply rect.red-ui-flow-node").dblclick()
+                    open_node("reply")
                     expect(editor.locator("#panelion-reply-target")).to_contain_text(
                         "App：Scoped workflow"
                     )
