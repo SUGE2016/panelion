@@ -125,6 +125,7 @@ public class AppAccessGate extends RequestBodyAdviceAdapter
                         "AppAccessController",
                         "ScopedWorkflowController",
                         "DraftWorkflowController",
+                        "WorkflowReleaseController",
                         "AppAttachmentController")
                 .contains(controller)) return;
         if (access.admin()) return;

@@ -8,6 +8,14 @@ from kanban_cli.client import KanbanError
 ROOT = "/api/v2/workflow"
 # Description, required arguments, optional arguments.
 OPERATIONS = {
+    "validate": ("校验草稿或指定发布快照", ("app", "revision"), ("previous",)),
+    "publish": ("发布已校验的草稿", ("app", "revision", "digest", "request"), ()),
+    "releases": ("查看可恢复的发布版本", ("app",), ("cursor",)),
+    "rollback": (
+        "按指定快照创建新发布版本",
+        ("app", "revision", "previous", "digest", "request"),
+        (),
+    ),
     "drafts": ("发现草稿元件和未绑定事件", (), ("app", "page", "revision", "cursor", "limit")),
     "preview": ("在独立测试环境试运行草稿绑定", ("app", "page", "binding", "revision", "data"), ()),
     "targets": ("发现可编排的应用、页面和绑定", (), ("app", "page", "revision", "cursor", "limit")),
@@ -26,6 +34,7 @@ OPERATIONS = {
     "unsubscribe": ("关闭当前订阅", ("subscription",), ()),
 }
 TYPES = {
+    "previous": "integer",
     "data": "object",
     "deliveryOnly": "boolean",
     "limit": "integer",
@@ -78,6 +87,23 @@ def call(client, operation, args):
     app, page, sub = args.get("app"), args.get("page"), args.get("subscription")
     if operation == "handlers":
         return client.api("GET", "/api/v1/access/apps/" + app + "/handlers")
+    if operation == "releases":
+        return client.api(
+            "GET", ROOT + "/releases", {"app-id": app, "cursor": args.get("cursor", 0)}
+        )
+    if operation in ("validate", "publish", "rollback"):
+        endpoint = {"validate": "validations", "publish": "releases", "rollback": "rollbacks"}[
+            operation
+        ]
+        payload = {"appId": app, "expectedRevision": args["revision"]}
+        for key, field in (
+            ("previous", "previousPublishedRevision"),
+            ("digest", "validationDigest"),
+            ("request", "idempotencyKey"),
+        ):
+            if key in args:
+                payload[field] = args[key]
+        return client.api("POST", ROOT + "/" + endpoint, data=payload)
     if operation == "preview":
         return client.api(
             "POST",

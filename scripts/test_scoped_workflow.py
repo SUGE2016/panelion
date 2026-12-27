@@ -51,6 +51,36 @@ def agent_calls(service, token, operation, args, error=None):
     return json.loads(text)
 
 
+def preview_server(handler_id, previews, redirect_port):
+    class Sandbox(BaseHTTPRequestHandler):
+        def do_POST(self):
+            assert self.headers.get("Authorization") == "Bearer preview-only"
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            assert (
+                set(body) == {"handlerId", "data", "revision"} and body["handlerId"] == handler_id
+            )
+            previews.append(body)
+            quantity = body.pop("data")["quantity"]
+            if quantity == 9:
+                self.send_response(307)
+                self.send_header("Location", f"http://127.0.0.1:{redirect_port}/redirected")
+                self.end_headers()
+                return
+            if quantity == 10:
+                body["revision"] = "other"
+            self.send_response(200)
+            self.end_headers()
+            body["outputs"] = {"calculated": {"value": quantity * 2 if quantity != 8 else -1}}
+            self.wfile.write(json.dumps(body).encode())
+
+        def log_message(self, *_args):
+            pass
+
+    sandbox = ThreadingHTTPServer(("127.0.0.1", free_port()), Sandbox)
+    threading.Thread(target=sandbox.serve_forever, daemon=True).start()
+    return sandbox
+
+
 def main(database_options=None):
     captured = []
     acknowledgement = [202, b""]
@@ -136,33 +166,8 @@ def main(database_options=None):
 
     previews = []
 
-    class Sandbox(BaseHTTPRequestHandler):
-        def do_POST(self):
-            assert self.headers.get("Authorization") == "Bearer preview-only"
-            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            assert (
-                set(body) == {"handlerId", "data", "revision"} and body["handlerId"] == handler_id
-            )
-            previews.append(body)
-            quantity = body.pop("data")["quantity"]
-            if quantity == 9:
-                self.send_response(307)
-                self.send_header("Location", f"http://127.0.0.1:{engine.server_port}/redirected")
-                self.end_headers()
-                return
-            if quantity == 10:
-                body["revision"] = "other"
-            self.send_response(200)
-            self.end_headers()
-            body["outputs"] = {"calculated": {"value": quantity * 2 if quantity != 8 else -1}}
-            self.wfile.write(json.dumps(body).encode())
-
-        def log_message(self, *_args):
-            pass
-
-    sandbox = ThreadingHTTPServer(("127.0.0.1", free_port()), Sandbox)
-    threading.Thread(target=sandbox.serve_forever, daemon=True).start()
     engine = ThreadingHTTPServer(("127.0.0.1", free_port()), Engine)
+    sandbox = preview_server(handler_id, previews, engine.server_port)
     thread = threading.Thread(target=engine.serve_forever, daemon=True)
     thread.start()
     try:
@@ -395,6 +400,7 @@ def main(database_options=None):
             def preview(status=200, token=alice, **patch):
                 return call(base + "/previews", "POST", {**trial, **patch}, token, status)
 
+            preview(400, callbackUrl="forbidden")
             preview(404, token=bob)
             preview(403, token=executor)
             preview(409, expectedRevision="old")
@@ -419,6 +425,118 @@ def main(database_options=None):
             preview(409, data={"quantity": 10})
             assert not captured and not manifests and not leaked
             print("PASS: draft discovery and isolated preview via API/CLI/MCP", flush=True)
+            app_id = scope["app"]
+            grants = "/api/access/apps/" + app_id + "/grants/alice"
+
+            def release_args(previous=None):
+                args = {"app": app_id, "revision": call(draft_path, token=alice)["revision"]}
+                if previous is not None:
+                    args["previous"] = previous
+                validation = agent_calls(service, alice, "validate", args)
+                return {**args, "digest": validation["validationDigest"]}
+
+            call(
+                base + "/validations",
+                "POST",
+                {"appId": app_id, "expectedRevision": revision, "publish": True},
+                alice,
+                400,
+            )
+            first_args = {**release_args(), "request": "release-1"}
+            agent_calls(service, alice, "publish", first_args, "403")
+            call(grants, "PUT", ["read", "edit", "execute", "publish"])
+            agent_calls(service, alice, "publish", {**first_args, "digest": "invalid"}, "409")
+            tab["inputSchema"]["properties"]["quantity"]["minimum"] = 2
+            agent_calls(service, alice, "publish", first_args, "409")
+            tab["inputSchema"]["properties"]["quantity"]["minimum"] = 1
+            # Revoking the handler during remote validation must also prevent publication.
+            handler_grants = "/api/v1/access/apps/" + app_id + "/handler-grants"
+            command = {
+                "appId": app_id,
+                "expectedRevision": first_args["revision"],
+                "validationDigest": first_args["digest"],
+                "idempotencyKey": first_args["request"],
+            }
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                pause.append("manifest")
+                pending_release = pool.submit(call, base + "/releases", "POST", command, alice, 403)
+                try:
+                    assert waiting.wait(5)
+                    call(handler_grants, "PUT", [])
+                finally:
+                    release.set()
+                pending_release.result(timeout=6)
+            call(handler_grants, "PUT", [handler_id])
+            initial = agent_calls(service, alice, "publish", first_args)
+            previous = initial["publishedRevision"]
+            assert previous == int(draft["publishedRevision"]) + 1
+            agent_calls(service, alice, "publish", {**first_args, "digest": "other"}, "409")
+            agent_calls(service, alice, "publish", {**first_args, "request": "new"}, "409")
+            # Only the draft points at deployment B until a successful publication.
+            original_revision = deployed[0]
+            changed = json.loads(json.dumps(bindings[0]))
+            changed["data"]["workflowRevision"] = "sha256:" + "b" * 64
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                waiting.clear()
+                release.clear()
+                pending_args = release_args()
+                command.update(
+                    expectedRevision=pending_args["revision"],
+                    validationDigest=pending_args["digest"],
+                    idempotencyKey="stale",
+                )
+                pause.append("manifest")
+                pending_release = pool.submit(call, base + "/releases", "POST", command, alice, 409)
+                try:
+                    assert waiting.wait(5)
+                    call("/app/event", "POST", changed)
+                finally:
+                    release.set()
+                pending_release.result(timeout=6)
+            published_path = (
+                "/app/event?published=true&appId=" + app_id + "&pageId=" + scope["page"]
+            )
+            assert call(published_path)[0]["data"]["workflowRevision"] == original_revision
+            current = call(draft_path, token=alice)["revision"]
+            agent_calls(service, alice, "validate", {"app": app_id, "revision": current}, "409")
+            deployed[0] = changed["data"]["workflowRevision"]
+            second = agent_calls(
+                service, alice, "publish", {**release_args(), "request": "release-2"}
+            )
+            assert second["publishedRevision"] == previous + 1
+            assert call(published_path)[0]["data"]["workflowRevision"] == deployed[0]
+            current = call(draft_path, token=alice)["revision"]
+            agent_calls(
+                service,
+                alice,
+                "validate",
+                {"app": app_id, "revision": current, "previous": previous},
+                "409",
+            )
+            deployed[0] = original_revision
+            revert_args = {**release_args(previous), "request": "restore-1"}
+            restored = agent_calls(service, alice, "rollback", revert_args)
+            assert restored["publishedRevision"] == previous + 2
+            assert call(published_path)[0]["data"]["workflowRevision"] == original_revision
+            assert (
+                call(published_path.replace("published=true", "published=false"))[0]["data"][
+                    "workflowRevision"
+                ]
+                == changed["data"]["workflowRevision"]
+            )
+            releases = agent_calls(service, alice, "releases", {"app": app_id})
+            assert (
+                len(releases) == 3
+                and releases[0]["restoredFrom"] == previous
+                and "snapshot" not in str(releases)
+            )
+            call("/app/event", "POST", bindings[0])
+            manifests.clear()
+            assert not captured
+            print(
+                "PASS: validated publish, deployment drift, idempotent rollback preserving draft",
+                flush=True,
+            )
             tab.pop("inputSchema")
             tab.pop("outputSchemas")
             available = call(base + "/targets", token=alice)
@@ -910,6 +1028,7 @@ def main(database_options=None):
 
             if database_options:
                 service.restart()
+                assert call(base + "/releases?app-id=" + app_id) == releases
                 assert status_of(first)["outcome"] == "COMPLETED"
                 assert status_of(pending)["cancellation"] == "DELIVERY_STOPPED"
                 assert len(captured) == 4
@@ -960,6 +1079,7 @@ def main(database_options=None):
                 )
                 uncertain = interrupted("dispatching", "unknown")
             service.restart()
+            assert call(base + "/releases?app-id=" + app_id) == releases
             assert len(history(alice, a, first["executionId"])) == 1
             restored = call(
                 base + "/executions/" + first["executionId"] + "?subscription-id=" + a["id"],

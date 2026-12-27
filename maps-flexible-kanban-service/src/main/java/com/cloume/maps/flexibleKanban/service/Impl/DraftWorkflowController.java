@@ -170,7 +170,8 @@ public class DraftWorkflowController {
             String pageId,
             String bindingId,
             String expectedRevision,
-            Map<String, Object> data) {}
+            Map<String, Object> data)
+            implements DraftCommand {}
 
     @PostMapping("/previews")
     public Map<String, Object> preview(@RequestBody Preview input) {
@@ -207,7 +208,10 @@ public class DraftWorkflowController {
                             schemas == null ? null : schemas.get(key), output.get(key)))
                 throw invalid();
         if (!drafts.load(input.appId()).revision().equals(input.expectedRevision())) throw stale();
-        handlers.catalog().require(access.handlerScope(input.appId()), route.getHandler());
+        var current =
+                handlers.catalog().require(access.handlerScope(input.appId()), route.getHandler());
+        if (!current.getId().equals(handler.getId()) || !current.matchesSnapshot(config))
+            throw stale();
         return Map.of(
                 "status",
                 "completed",

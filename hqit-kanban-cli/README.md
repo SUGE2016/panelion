@@ -32,6 +32,23 @@ python kanban workflow preview --app APP_ID --page PAGE_ID --revision REV --bind
 
 `POST /api/v2/workflow/previews` 接受 appId、pageId、bindingId、expectedRevision、data。测试执行器仅收到 `{handlerId, revision, data}`，其中 revision 为流程部署摘要。响应为 `{handlerId, revision, outputs}`，例如 outputs 为 `{"calculated":{"value":14}}`。结果经过输出契约检查，仅同步返回给编排者，不进入生产订阅、历史和重放。
 
+## 校验、发布与回滚
+
+`workflow validate` 重新检查元件端口、绑定权限、Schema 和流程部署摘要。流程绑定需固定 `workflowRevision`，应用发布不会部署外部流程。校验需要应用 read 和 edit 权限，发布与回滚还需要 publish 权限。发布后仍须按需启用 Viewer。
+
+```sh
+python kanban workflow validate --app APP_ID --revision REV
+python kanban workflow publish --app APP_ID --revision REV --digest DIGEST --request release-1
+python kanban workflow releases --app APP_ID
+python kanban workflow drafts --app APP_ID
+python kanban workflow validate --app APP_ID --revision CURRENT_REV --previous 2
+python kanban workflow rollback --app APP_ID --revision CURRENT_REV --previous 2 --digest ROLLBACK_DIGEST --request restore-2
+```
+
+`REV` 取自 `drafts`，`DIGEST` 取自校验响应的 `validationDigest`。请求超时后使用相同参数和请求号重试可取得原回执。相同请求号提交不同参数会返回 409。草稿、契约或部署有变化时，重新读取草稿、核对改动并校验，使用新的请求号提交。
+
+`releases` 列出经本接口保存的版本，每页 50 条，`--cursor` 从 0 开始。旧发布入口生成的历史版本没有归档。回滚前先恢复对应的外部部署，再按当前草稿版本和目标历史版本重新校验。回滚创建新发布版本，保留可编辑草稿和启用状态。元件库、主题或流程依赖不匹配时拒绝回滚。MCP 工具对应 `workflow_validate`、`workflow_publish`、`workflow_releases` 和 `workflow_rollback`。
+
 ## 运行已发布的工作流
 
 CLI 的 `workflow <操作>` 与 MCP 的 `workflow_<操作>` 使用相同的服务端权限和请求标识。先通过 `targets` 读取目标页面和已发布绑定，通过 `handlers` 查看当前应用可见的引擎能力。以下示例使用已登录的同一会话，按响应替换应用、页面、绑定、订阅和执行 ID。
