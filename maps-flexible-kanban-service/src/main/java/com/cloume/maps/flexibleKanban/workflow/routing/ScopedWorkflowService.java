@@ -374,13 +374,36 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
         return receipt(context);
     }
 
-    private Map<String, Object> receipt(RequestContext context) {
+    private String dispatchState(String executionId) {
         List<String> states =
                 jdbc.queryForList(
                         "SELECT state FROM workflow_dispatch WHERE execution_id=?",
                         String.class,
-                        context.executionId());
-        String state = states.size() == 1 ? states.get(0) : "unknown";
+                        executionId);
+        return states.size() == 1 ? states.get(0) : "unknown";
+    }
+
+    public Map<String, Object> status(Identity actor, String subscription, String execution) {
+        var progress = router.progress(actor, subscription, execution);
+        String dispatch = dispatchState(execution);
+        if (dispatch.startsWith("error:")) dispatch = "rejected";
+        if (dispatch.equals("dispatching") && progress.outcome().equals("EXPIRED"))
+            dispatch = "unknown";
+        return Map.of(
+                "executionId",
+                execution,
+                "dispatch",
+                dispatch,
+                "outcome",
+                progress.outcome(),
+                "sequence",
+                progress.sequence(),
+                "deadline",
+                progress.deadline().toString());
+    }
+
+    private Map<String, Object> receipt(RequestContext context) {
+        String state = dispatchState(context.executionId());
         if (state.startsWith("error:"))
             throw new ReplyRouter.Rejected(ReplyRouter.Code.valueOf(state.substring(6)));
         if (state.equals("rejected"))

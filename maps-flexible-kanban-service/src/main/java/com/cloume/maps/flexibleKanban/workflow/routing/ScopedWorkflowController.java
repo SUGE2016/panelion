@@ -74,6 +74,14 @@ public class ScopedWorkflowController {
         return service.callback(id, key, result);
     }
 
+    @GetMapping("/executions/{id}")
+    public Map<String, Object> status(
+            @RequestHeader("Authorization") String auth,
+            @PathVariable String id,
+            @RequestParam("subscription-id") String subscriptionId) {
+        return service.status(service.identity(auth), subscriptionId, id);
+    }
+
     @GetMapping("/executions/{id}/results")
     public List<ReplyRouter.Frame> results(
             @RequestHeader("Authorization") String auth,

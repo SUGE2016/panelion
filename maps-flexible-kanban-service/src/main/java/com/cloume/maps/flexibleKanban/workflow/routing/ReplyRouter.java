@@ -241,11 +241,7 @@ public final class ReplyRouter {
         return store.transaction(
                 executionId,
                 tx -> {
-                    RequestContext context = existing(tx).context();
-                    if (tx.revoked() || !context.subscription().id().equals(subscriptionId)) {
-                        throw new Rejected(Code.FORBIDDEN);
-                    }
-                    authorize(reader, context, context.source());
+                    RequestContext context = readable(tx, reader, subscriptionId);
                     return tx.after(after, limit).stream()
                             .map(
                                     result -> {
@@ -254,6 +250,35 @@ public final class ReplyRouter {
                                         return frame;
                                     })
                             .toList();
+                });
+    }
+
+    private RequestContext readable(Transaction tx, Identity reader, String subscriptionId) {
+        RequestContext context = existing(tx).context();
+        if (tx.revoked() || !context.subscription().id().equals(subscriptionId)) {
+            throw new Rejected(Code.FORBIDDEN);
+        }
+        authorize(reader, context, context.source());
+        return context;
+    }
+
+    public record Progress(String outcome, long sequence, Instant deadline) {}
+
+    public Progress progress(Identity reader, String subscriptionId, String executionId) {
+        return store.transaction(
+                executionId,
+                tx -> {
+                    RequestContext context = readable(tx, reader, subscriptionId);
+                    Result latest = tx.latest();
+                    if (latest != null) authorize(reader, context, frame(context, latest).target());
+                    boolean expired = !clock.instant().isBefore(context.deadline());
+                    boolean pending = latest == null || latest.kind() == Kind.PROGRESS;
+                    String outcome =
+                            expired && pending
+                                    ? "EXPIRED"
+                                    : latest == null ? "PENDING" : latest.kind().name();
+                    return new Progress(
+                            outcome, latest == null ? 0 : latest.sequence(), context.deadline());
                 });
     }
 

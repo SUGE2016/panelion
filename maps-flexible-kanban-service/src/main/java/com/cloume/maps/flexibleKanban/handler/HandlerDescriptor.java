@@ -15,6 +15,7 @@ public class HandlerDescriptor {
     private String id;
     private String namespace;
     private String target;
+    private String connectionId;
     private List<String> aliases;
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private JSONObject inputSchema;
@@ -27,6 +28,20 @@ public class HandlerDescriptor {
     private List<String> args = new ArrayList<String>();
     private List<String> inputs = new ArrayList<String>();
     private List<String> outputs = new ArrayList<String>();
+
+    HandlerDescriptor forEngine(String connection) {
+        if (id == null) throw new IllegalArgumentException("Named engines require a Handler UUID");
+        var copy = new HandlerDescriptor();
+        org.springframework.beans.BeanUtils.copyProperties(this, copy);
+        copy.target = executionTarget();
+        copy.namespace = connection;
+        copy.connectionId = connection;
+        return copy;
+    }
+
+    public boolean requiresScopedDispatch() {
+        return connectionId != null;
+    }
 
     public static HandlerDescriptor of(String name, String title, String source, String exec, String... args) {
         HandlerDescriptor d = new HandlerDescriptor();
@@ -89,19 +104,27 @@ public class HandlerDescriptor {
     }
 
     public boolean hasContract() {
-        return inputSchema != null || outputSchemas != null;
+        return requiresScopedDispatch() || inputSchema != null || outputSchemas != null;
     }
 
     public boolean matchesSnapshot(JSONObject config) {
         if (config == null) return !hasContract();
-        return (!config.containsKey("handlerContract") || contractIdentity().equals(config.get("handlerContract")))
+        return ((!requiresScopedDispatch() && !config.containsKey("handlerContract"))
+                || contractIdentity().equals(config.get("handlerContract")))
                 && (inputSchema == null || inputSchema.equals(config.get("inputSchema")))
                 && (outputSchemas == null || outputSchemas.equals(config.get("outputSchemas")));
     }
 
     public JSONObject contractIdentity() {
-        return new JSONObject(java.util.Map.of("id", getId(), "input", inputSchema != null,
-                "output", outputSchemas != null));
+        JSONObject identity = new JSONObject();
+        identity.put("id", getId());
+        identity.put("input", inputSchema != null);
+        identity.put("output", outputSchemas != null);
+        if (requiresScopedDispatch()) {
+            identity.put("connectionId", connectionId);
+            identity.put("target", executionTarget());
+        }
+        return identity;
     }
 
     public JSONObject getInputSchema() { return inputSchema; }

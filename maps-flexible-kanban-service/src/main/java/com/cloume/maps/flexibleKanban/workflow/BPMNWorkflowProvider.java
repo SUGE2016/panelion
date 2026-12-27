@@ -2,6 +2,7 @@ package com.cloume.maps.flexibleKanban.workflow;
 
 import com.alibaba.fastjson.JSONObject;
 import com.cloume.maps.flexibleKanban.model.dto.Target;
+import com.cloume.maps.flexibleKanban.handler.EventResult;
 import com.cloume.maps.flexibleKanban.model.vo.EventVo;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -75,7 +76,7 @@ public class BPMNWorkflowProvider extends AbstractWorkflowProvider {
     public int start(String handler, EventVo event, JSONObject args) {
         if (!postJson(startUrl, token, startBody(handler, event, args))) {
             log.warn("kanban.workflow.bpmn.start-url empty, skip bpmn start");
-            return 0;
+            return EventResult.EXECUTE_FAILED;
         }
         log.info("workflow bpmn start handler={}", handler);
         return 0;

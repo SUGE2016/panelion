@@ -5,6 +5,7 @@ import com.alibaba.fastjson.JSONObject;
 import com.cloume.maps.flexibleKanban.dao.UserRepository;
 import com.cloume.maps.flexibleKanban.handler.HandlerDescriptor;
 import com.cloume.maps.flexibleKanban.handler.ScopedHandlerAdapter;
+import com.cloume.maps.flexibleKanban.handler.EventResult;
 import com.cloume.maps.flexibleKanban.model.vo.EventVo;
 import com.cloume.maps.flexibleKanban.workflow.routing.ReplyRouter;
 import com.cloume.maps.flexibleKanban.workflow.routing.RequestContext;
@@ -46,6 +47,17 @@ public class NodeRedWorkflowProvider extends AbstractWorkflowProvider implements
     @Value("${kanban.workflow.nodered.start-url:}")
     private String startUrl;
 
+    NodeRedWorkflowProvider(RestTemplate restTemplate, UserRepository users, String engineUser,
+            String startUrl, String token) {
+        this(restTemplate);
+        this.users = users;
+        this.engineUser = engineUser;
+        this.startUrl = startUrl;
+        this.token = token;
+        validateEndpoint();
+    }
+
+    @Autowired
     public NodeRedWorkflowProvider(RestTemplate restTemplate) {
         super(restTemplate);
         var factory =
@@ -86,7 +98,7 @@ public class NodeRedWorkflowProvider extends AbstractWorkflowProvider implements
     public int start(String handler, EventVo event, JSONObject args) {
         if (!postJson(startUrl, token, WorkflowStart.body(handler, event, args))) {
             log.warn("kanban.workflow.nodered.start-url empty, skip nodered start");
-            return 0;
+            return EventResult.EXECUTE_FAILED;
         }
         log.info("workflow nodered start handler={}", handler);
         return 0;
@@ -98,6 +110,13 @@ public class NodeRedWorkflowProvider extends AbstractWorkflowProvider implements
             throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE,
                     "Configure workflow endpoint and engine account");
+        validateEndpoint();
+        return prepareDispatch(handler, config);
+    }
+
+    private void validateEndpoint() {
+        if (startUrl == null || startUrl.isBlank())
+            throw new IllegalArgumentException("Missing Node-RED start URL");
         URI uri;
         try {
             uri = URI.create(startUrl);
@@ -109,6 +128,9 @@ public class NodeRedWorkflowProvider extends AbstractWorkflowProvider implements
                 || uri.getRawQuery() != null
                 || uri.getFragment() != null)
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Invalid configured workflow endpoint");
+    }
+
+    private Prepared prepareDispatch(HandlerDescriptor handler, JSONObject config) {
         String workflowRevision = config == null ? null : config.getString("workflowRevision");
         if (workflowRevision != null) {
             HttpHeaders manifestHeaders = new HttpHeaders();
@@ -177,8 +199,17 @@ public class NodeRedWorkflowProvider extends AbstractWorkflowProvider implements
         headers.setContentType(MediaType.APPLICATION_JSON);
         if (token != null && !token.isBlank()) headers.setBearerAuth(token);
         try {
-            http.postForEntity(
-                    startUrl, new HttpEntity<>(payload.toJSONString(), headers), String.class);
+            http.execute(startUrl, HttpMethod.POST,
+                    http.httpEntityCallback(new HttpEntity<>(payload.toJSONString(), headers)), response -> {
+                if (response.getStatusCode().value() != 202)
+                    throw new java.io.IOException("Unexpected workflow acknowledgement");
+                byte[] bytes = response.getBody().readNBytes(4097);
+                // Legacy gateways acknowledge with an empty 202. The plugin sends accepted=true.
+                if (bytes.length > 4096 || (bytes.length > 0 && !Boolean.TRUE.equals(
+                        JSON.parseObject(new String(bytes, StandardCharsets.UTF_8)).get("accepted"))))
+                    throw new java.io.IOException("Invalid workflow acknowledgement");
+                return null;
+            });
         } catch (org.springframework.web.client.HttpClientErrorException.Conflict drift) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Workflow deployment changed; verify and republish");
         }
