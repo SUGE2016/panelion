@@ -24,9 +24,11 @@ SQLite 可在后端停止后执行 `sqlite3 kanban.db ".backup 'backup/kanban.db
 
 ## 已验证的升级范围
 
-`test_database_upgrade.py` 使用前一候选版的 Spring Boot 2.2.8 JAR 创建合成数据，再切换到当前 Spring Boot 4.0.10。覆盖 SQLite、MySQL 8.0、PostgreSQL 16：保留已有 JWT、管理员、元件组、发布应用、页面和元件引用，完成修改与重启。SQLite 另验证备份恢复后旧版重新读取原数据。
+在 SQLite、MySQL 8.0 和 PostgreSQL 16 上，`test_database_upgrade.py` 用旧 JAR 创建合成看板，切换到新 JAR 后验证登录会话、元件组、发布、长面板配置与重启，再用旧 JAR 读取升级前的备份。服务端数据库回退测试要求基线版本支持受控 App 授权。
 
-测试不读取现场数据库。生产库的自定义索引、外部数据库权限、存量数据差异及外部业务集成仍应在部署副本中验收。MySQL/PostgreSQL 的备份恢复操作未纳入自动回退测试。
+MySQL 使用 `mysqldump --single-transaction`，PostgreSQL 使用 `pg_dump`。测试停止唯一写入方后同时保留对象目录。恢复目标为同版本空库与独立对象目录，启动服务前逐项比较索引。旧版登录后检查原组件、已发布快照和脚本内容，并验证只读账号可以读取页面、无法发布应用。
+
+生产部署须另行核对数据库角色、外部授权、自定义索引和对象存储快照时间点。测试容器使用合成账号及独立密码。
 
 ```bash
 export KANBAN_BASELINE_JAR=/absolute/path/to/previous-release.jar
