@@ -2,6 +2,8 @@
 
 import json
 import threading
+import urllib.error
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from service_fixture import ServiceFixture
 
@@ -14,6 +16,35 @@ class Catalog(BaseHTTPRequestHandler):
 
     def log_message(self, *args):
         pass
+
+
+def attachment(service, token, app, attachment_id=None, status=200):
+    path = service.base + "/api/v1/apps/" + app + "/attachments"
+    headers = {"Authorization": "Bearer " + token} if token else {}
+    payload = b"\x00private test\xff"
+    body = None
+    if attachment_id:
+        path += "/" + attachment_id
+    else:
+        headers["Content-Type"] = "multipart/form-data; boundary=test"
+        body = (
+            b'--test\r\nContent-Disposition: form-data; name="file"; filename="data.bin"\r\n'
+            b"Content-Type: application/octet-stream\r\n\r\n" + payload + b"\r\n--test--\r\n"
+        )
+    request = urllib.request.Request(path, headers=headers, data=body)
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            assert response.status == status, response.status
+            if attachment_id:
+                assert "no-store" in response.headers["Cache-Control"]
+                assert response.headers["Content-Disposition"].startswith("attachment")
+                assert response.read() == payload
+            else:
+                result = json.load(response)["result"]
+                assert result["appId"] == app and result["size"] == len(payload)
+                return result["id"]
+    except urllib.error.HTTPError as error:
+        assert error.code == status, (status, error.code)
 
 
 def run(mode, catalog_url=""):
@@ -144,6 +175,7 @@ def run(mode, catalog_url=""):
             assert len(call("/app/list", token=alice)) == 2
             call("/pages/" + pb, token=alice)
             call("/api/access/apps/" + a + "/grants/alice", "PUT", ["manage"], alice, 403)
+            attachment(service, admin, a, status=403)
             print(
                 "PASS: shared mode retains shared App access and protects grant changes", flush=True
             )
@@ -163,6 +195,21 @@ def run(mode, catalog_url=""):
         call("/app/publishApp", "POST", {"id": a}, alice, 403)
         call("/api/access/apps/" + a + "/grants/alice", "PUT", ["manage"], alice, 403)
         call("/api/access/apps/" + a + "/grants/alice", "PUT", ["read", "edit"])
+        attachment(service, "", a, status=401)
+        private = attachment(service, alice, a)
+        attachment(service, bob, a, private, 403)
+        attachment(service, bob, b, private, 404)
+        call("/api/access/apps/" + a + "/grants/alice", "PUT", ["read"])
+        attachment(service, alice, a, status=403)
+        service.restart()
+        attachment(service, alice, a, private)
+        call("/api/access/apps/" + a + "/grants/alice", "PUT", [])
+        attachment(service, alice, a, private, 403)
+        raw = "/file/script?fileName=panelion-app-attachments/" + a + "/" + private
+        call(raw, token=bob, status=403)
+        assert service.call(raw, token=admin)[1]["code"] != 0
+        call("/api/access/apps/" + a + "/grants/alice", "PUT", ["read", "edit"])
+        print("PASS: private App attachment upload, read, restart, ownership and revocation")
         assert call(endpoint, token=alice)["enabled"]
         assert call(handlers, token=alice) == call(handlers)
         call(grants, "PUT", ["refresh"], alice, 403)
