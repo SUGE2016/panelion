@@ -1,3 +1,4 @@
+import { reportWarning } from "@/util/diagnostics";
 /**
  * 框架无关宿主。元件只走 window.widgetHost，不碰 Vue.prototype。
  */
@@ -95,7 +96,7 @@ function localDispatcher() {
     try {
       fn(assigning ? JSON.parse(snapshot) : {});
     } catch (error) {
-      console.warn("[widgetHost] local input failed", error);
+      reportWarning("input");
     } finally {
       assigning = previous;
     }
@@ -166,12 +167,6 @@ export function unregisterWidget(id) {
   const values = valuesByHost.get(host);
   if (values) delete values[id];
   if (host && host.unlisten) host.unlisten(id);
-}
-
-function refuse(id, what) {
-  if (typeof console !== "undefined" && console.warn) {
-    console.warn(`[widgetHost] 拒绝 ${id}: ${what}（widget.json 未声明）`);
-  }
 }
 
 export function installHost({ Vue, store, widget, bus, runtimeBase }) {
@@ -298,8 +293,10 @@ export function installHost({ Vue, store, widget, bus, runtimeBase }) {
     listen(id, names, port) {
       host.unlisten(id);
       const d = declared[id];
-      if (!d) return refuse(id, "listen 未登记");
-      if (!d.listens) return refuse(id, "listen");
+      if (!d || !d.listens) {
+        reportWarning("undeclared");
+        return;
+      }
       const list = Array.isArray(names) ? names.filter(Boolean) : names ? [names] : [];
       listenByWidget[id] = list;
       listenPortByWidget[id] = port || "in";
@@ -328,8 +325,10 @@ export function installHost({ Vue, store, widget, bus, runtimeBase }) {
     emit(event, payload) {
       if (!event || !event.id || !isHostEvent(event.name)) return;
       const d = declared[event.id];
-      if (!d) return refuse(event.id, `emit ${event.name} 未登记`);
-      if (!d.emits[event.name]) return refuse(event.id, `emit ${event.name}`);
+      if (!d || !d.emits[event.name]) {
+        reportWarning("undeclared");
+        return;
+      }
       if (local.blocked(d)) return;
       local.dispatch(event, d, event.payload !== undefined ? event.payload : payload);
       const key = busKey(event);

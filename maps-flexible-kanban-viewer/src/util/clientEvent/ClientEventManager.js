@@ -1,3 +1,4 @@
+import { reportWarning } from "@/util/diagnostics";
 /**
  * 客户端事件总线（单例）
  *
@@ -29,7 +30,6 @@ class ClientEventManager {
     setTx(tx) {
         this.tx = tx;
         if (typeof console !== 'undefined') {
-            console.log('[ClientEventManager] _tx 已就绪，绑定 pending 事件...');
         }
         this.bindPendingEvents();
     }
@@ -42,11 +42,11 @@ class ClientEventManager {
      */
     on(event, handler) {
         if (typeof event !== 'string' || !event) {
-            console.warn('[ClientEventManager] on() 事件名非法:', event);
+            reportWarning("invalidEvent");
             return () => { };
         }
         if (typeof handler !== 'function') {
-            console.warn('[ClientEventManager] on() handler 必须是函数');
+            reportWarning("invalidHandler");
             return () => { };
         }
         if (!this.listeners.has(event)) {
@@ -83,7 +83,7 @@ class ClientEventManager {
             try {
                 fn(payload);
             } catch (err) {
-                console.error(`[ClientEventManager] handler 执行异常 event=${event}:`, err);
+                reportWarning("handler");
             }
         });
     }

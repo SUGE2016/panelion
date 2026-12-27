@@ -231,6 +231,7 @@
 </template>
 
 <script>
+import { reportWarning } from "@/util/diagnostics";
 import { mapMutations } from "vuex";
 import PdaMessageDrawer from "./components/PdaMessageDrawer";
 import EditorPreviewFloat from "./views/other/EditorPreviewFloat.vue";
@@ -517,7 +518,6 @@ export default {
         );
     },
     selsctAppConfirm() {
-      console.log("this.selectAppInfo.id", this.selectAppInfo);
       const appInfo = this.selectAppList.filter(item => item.id == this.selectAppInfo.id);
       if (appInfo.length > 0) {
         const selectAppInfo = Object.assign({ id: appInfo[0].id, name: appInfo[0].name }, appInfo[0].stats);
@@ -949,7 +949,7 @@ export default {
           this.mapMsg = data;
         }
       } catch (e) {
-        console.log("realtime 消息错误", e);
+        reportWarning("realtime");
       }
     },
     checkIsMobile() {
@@ -961,8 +961,6 @@ export default {
     },
     PdaVoicePlay(data) {
       // 获取当前时间 格式类似于 2024-4-15 12:00:00
-      // console.log("执行PDA的消息的时间", this.$util.formatDate(new Date()));
-      // console.log("执行PDA的消息", data);
       let messageInfo = data;
       if (typeof data === "string") {
         try {
@@ -976,7 +974,6 @@ export default {
     },
     notifyConfig(data) {
       // 获取当前时间 格式类似于 2024-4-15 12:00:00
-      // console.log("收到app禁止mq消息通知", this.$util.formatDate(new Date()), data);
       if (data) {
         Android.onPdaConfigResult(JSON.stringify({
           audioConfig: window._config.audioConfig, // 语音配置信息

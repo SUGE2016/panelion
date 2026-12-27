@@ -10,10 +10,14 @@ module.exports = {
         parser: "babel-eslint"
     },
     rules: {
-        "no-console": process.env.NODE_ENV === "production" ? "warn" : "off",
+        "no-console": "error",
         "no-debugger": process.env.NODE_ENV === "production" ? "warn" : "off"
     },
     overrides: [
+        {
+            files: ["src/util/diagnostics.js"],
+            rules: { "no-console": ["error", { allow: ["warn"] }] }
+        },
         {
             files: [
                 "**/__tests__/*.{j,t}s?(x)",

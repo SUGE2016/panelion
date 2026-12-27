@@ -49,7 +49,6 @@ export default {
     getwidgetdialog(dialogdata) {
       this.widgetsdialog = Object.assign({}, dialogdata);
       this.showwidgetdialog = true;
-      console.log("拿到的数据", dialogdata);
       //   处理传递过来的数据
       this.$nextTick(() => {
         if (dialogdata.dialoginit) {
