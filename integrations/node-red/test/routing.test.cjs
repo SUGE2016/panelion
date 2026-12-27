@@ -5,7 +5,7 @@ const register = require('../panelion.js');
 
 function fixture(eventOverrides = {}) {
   const types = new Map(), nodes = new Map(), sent = [];
-  let endpoint, manifest;
+  let endpoint, manifest, probe;
   const configs = new Map();
   const admin = new Map();
   const RED = {
@@ -23,7 +23,7 @@ function fixture(eventOverrides = {}) {
         node.send = msg => sent.push(msg);
       },
     },
-    httpNode: { get(path, handler) { manifest=handler; }, post(path, handler) { assert.equal(path, '/panelion/execute'); endpoint = handler; } },
+    httpNode: { get(path, handler) { if (path.endsWith("/status")) probe=handler; else manifest=handler; }, post(path, handler) { assert.equal(path, '/panelion/execute'); endpoint = handler; } },
   };
   register(RED);
   function create(type, config) {
@@ -39,7 +39,7 @@ function fixture(eventOverrides = {}) {
     endpoint({ body, get: () => authorization }, { status(value) { status = value; return this; }, json(value) { response = value; return this; } });
     return { status, response };
   }
-  return { create, start, sent, types, endpoint, admin, manifest, configs, RED };
+  return { create, start, sent, types, endpoint, admin, manifest, probe, configs, RED };
 }
 
 test('authenticates ingress, restricts flows and keeps callback secrets off msg', () => {
@@ -245,4 +245,55 @@ test('closing a sibling leaves the correct reply context on the same tab', async
     assert.match((await run({...f.sent[0], _panelion:crossed})).message, /unavailable/);
     assert.equal(await run(f.sent[0]), undefined);
   } finally { global.fetch = previous; }
+});
+
+test("startup proof is scoped to the original entry and contains no callback key or payload", () => {
+  const f = fixture();
+  assert.equal(f.start({requestId:{}}).status,400);
+  f.start();
+  assert.equal(f.start({requestId:"other"}).status,409);
+  function check(executionId, auth) {
+    let code = 200, data;
+    const res = { set() {}, status(n) { code = n; return this; }, json(value) { data = value; } };
+    f.probe({query:{handler:"flow-a",executionId},get:()=>auth},res);
+    return {code,data};
+  }
+  assert.equal(check("exec-a","wrong").code,401);
+  assert.equal(check("other","Bearer ingress-secret").code,404);
+  assert.deepEqual(check("exec-a","Bearer ingress-secret").data,
+    {accepted:true, handler:"flow-a", executionId:"exec-a", requestId:"request-a"});
+  assert.equal(f.sent.length,1);
+});
+
+test("a lost callback response retries the same result once and never restarts the flow", async () => {
+  const f = fixture(), original = global.fetch, attempts = [];
+  f.start();
+  const reply = f.create("panelion-reply", {id:"reply",z:"flow-a",output:"calculated"});
+  const run = () => new Promise(resolve => reply.emit("input",f.sent[0],null,resolve));
+  global.fetch = async (_url, options) => {
+    attempts.push(options.body);
+    if (attempts.length === 1) throw new Error("response lost");
+    return new Response("{}");
+  };
+  try {
+    const pending = run();
+    assert.match((await run()).message,/unavailable/);
+    assert.equal(await pending,undefined);
+    assert.equal(attempts.length,2);
+    assert.equal(attempts[0],attempts[1]);
+    assert.equal(f.sent.length,1);
+  } finally { global.fetch = original; }
+});
+
+test("a rejected callback is not retried", async () => {
+  const f = fixture(), original = global.fetch;
+  let calls = 0;
+  f.start();
+  const reply = f.create("panelion-reply", {id:"reply",z:"flow-a",output:"calculated"});
+  global.fetch = async () => { calls++; return new Response("{}", {status:409}); };
+  try {
+    const failure = await new Promise(resolve => reply.emit("input",f.sent[0],null,resolve));
+    assert.match(failure.message,/409/);
+    assert.equal(calls,1);
+  } finally { global.fetch = original; }
 });

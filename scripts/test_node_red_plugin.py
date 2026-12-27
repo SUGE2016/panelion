@@ -6,6 +6,7 @@ import http.server
 import json
 import os
 import secrets
+import sqlite3
 import threading
 import time
 import urllib.error
@@ -695,6 +696,7 @@ def main():
                         nodes = json.loads(json.dumps(flows))
                         next(n for n in nodes if n["id"] == "event")["handlerId"] = handler_id
                         next(n for n in nodes if n["id"] == "calculate")["func"] = (
+                            "if (msg.payload.quantity===13) return null;"
                             "msg.payload={value:msg.payload.quantity"
                             + expression
                             + "}; return msg;"
@@ -732,6 +734,31 @@ def main():
                         assert service.call(url + "wrong", token=alice)[0] == 403
                         assert service.call(url + sub["id"], token=designer)[0] == 403
                         replies[name] = receipt
+                    # Simulate lost acknowledgement in this fixture only. The running engine
+                    # has received the event but the flow deliberately sends no result.
+                    status, task = execute(sub, "no-reply", 13, bindings["north"])
+                    assert status == 202 and task["state"] == "accepted"
+                    with sqlite3.connect(service.directory / "test.db") as db:
+                        db.execute(
+                            "UPDATE workflow_dispatch SET state='unknown' WHERE execution_id=?",
+                            (task["executionId"],),
+                        )
+                    execution = "/api/v2/workflow/executions/" + task["executionId"]
+                    check_url = execution + "/verifications?subscription-id=" + sub["id"]
+                    status, verified = service.call(check_url, "POST", {}, alice)
+                    assert status == 200 and verified["dispatch"] == "accepted", verified
+                    assert verified["startConfirmed"] and verified["outcome"] == "PENDING"
+                    status, stopped = service.call(
+                        execution + "/cancellations",
+                        "POST",
+                        {"subscriptionId": sub["id"], "deliveryOnly": True},
+                        alice,
+                    )
+                    assert status == 200 and stopped["cancellation"] == "DELIVERY_STOPPED"
+                    print(
+                        "PASS: live Node-RED admission check and delivery-only cancellation",
+                        flush=True,
+                    )
                     instances["north"].terminate()
                     instances["north"].wait(timeout=15)
                     assert execute(sub, "offline")[0] == 503

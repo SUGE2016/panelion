@@ -130,7 +130,7 @@ public final class WorkflowEngines {
         }
 
         public Set<Capability> capabilities() {
-            return Set.of(Capability.START, Capability.REVISION_GUARD);
+            return Set.of(Capability.START, Capability.REVISION_GUARD, Capability.STATUS);
         }
 
         public Prepared prepare(HandlerDescriptor handler, JSONObject config) {

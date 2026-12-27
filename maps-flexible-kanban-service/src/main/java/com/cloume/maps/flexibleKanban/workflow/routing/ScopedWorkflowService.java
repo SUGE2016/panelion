@@ -5,7 +5,9 @@ import static com.cloume.maps.flexibleKanban.workflow.routing.RequestContext.*;
 import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONObject;
 import com.cloume.maps.flexibleKanban.dao.*;
+import com.cloume.maps.flexibleKanban.handler.HandlerDescriptor;
 import com.cloume.maps.flexibleKanban.handler.HandlerRegistry;
+import com.cloume.maps.flexibleKanban.handler.ScopedHandlerAdapter.Prepared;
 import com.cloume.maps.flexibleKanban.model.client.*;
 import com.cloume.maps.flexibleKanban.security.AccessTokenDenylist;
 import com.cloume.maps.flexibleKanban.security.access.AppAccess;
@@ -18,6 +20,7 @@ import jakarta.annotation.PostConstruct;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -25,6 +28,8 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.*;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @Service
 public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
@@ -41,6 +46,7 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
     private final JdbcTemplate jdbc;
     private final JdbcReplyStore store;
     final ReplyRouter router;
+    private final ExecutionControl control;
     private final ObjectMapper canonical =
             new ObjectMapper().enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS);
 
@@ -75,6 +81,7 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
                         new PublishedReplyPolicy(this),
                         (identity, subscription, frame) -> {},
                         Clock.systemUTC());
+        control = new ExecutionControl(store, router, this::resolve);
     }
 
     @PostConstruct
@@ -85,9 +92,6 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
                     + " subject VARCHAR(128) NOT NULL, session_key VARCHAR(256) NOT NULL, app_id"
                     + " VARCHAR(128) NOT NULL, page_id VARCHAR(128) NOT NULL, revision VARCHAR(128)"
                     + " NOT NULL, expires_at BIGINT NOT NULL, revoked INTEGER NOT NULL DEFAULT 0)");
-        jdbc.execute(
-                "CREATE TABLE IF NOT EXISTS workflow_dispatch (execution_id VARCHAR(128) PRIMARY"
-                        + " KEY, state VARCHAR(32) NOT NULL)");
     }
 
     public Identity identity(String authorization) {
@@ -325,10 +329,9 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
                         deadline,
                         fingerprint,
                         catalog.grant(scope, handler));
-        ReplyRouter.Dispatch dispatch;
+        router.checkStart(context);
         try {
-            // Only the owner of the unique request ID can invoke an adapter.
-            dispatch = router.register(context, prepared.identity());
+            store.enqueue(context, prepared.identity(), destination(handler, prepared), serialized);
         } catch (ReplyRouter.Rejected conflict) {
             if (conflict.code() != ReplyRouter.Code.CONFLICT) throw conflict;
             previous = store.findRequest(requestId);
@@ -336,10 +339,65 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
                 return receipt(previous);
             throw conflict;
         }
-        jdbc.update(
-                "INSERT INTO workflow_dispatch(execution_id,state) VALUES(?,?)",
-                context.executionId(),
-                "dispatching");
+        dispatch(context, prepared, data);
+        return receipt(context);
+    }
+
+    private static String destination(HandlerDescriptor handler, Prepared prepared) {
+        return hash(
+                String.join(
+                        "\n",
+                        handler.getId(),
+                        handler.getQualifiedName(),
+                        handler.executionTarget(),
+                        prepared.identity(),
+                        prepared.control().destination()));
+    }
+
+    private Prepared resolve(RequestContext context, String destination) {
+        router.checkStart(context);
+        var binding =
+                bindings.findById(context.bindingId())
+                        .orElseThrow(() -> new ReplyRouter.Rejected(ReplyRouter.Code.FORBIDDEN));
+        var catalog = handlers.catalog();
+        var handler =
+                catalog.require(
+                        access.handlerScope(context.source().appId()), binding.getHandler());
+        var prepared = catalog.prepare(handler, JSON.parseObject(binding.getDataString()));
+        if (!destination(handler, prepared).equals(destination))
+            throw new ReplyRouter.Rejected(ReplyRouter.Code.CONFLICT);
+        return prepared;
+    }
+
+    // Claim once before network I/O. A crash after claiming is ambiguous and must never cause
+    // another send.
+    private void dispatch(RequestContext context, Prepared prepared, JSONObject data) {
+        String id = context.executionId();
+        var dispatch = router.ticket(id);
+        boolean claimed =
+                store.change(
+                        id,
+                        (tx, db) -> {
+                            if (tx.revoked() || tx.stopped()) return false;
+                            router.checkStart(context);
+                            if (db.update("DELETE FROM workflow_pending WHERE execution_id=?", id)
+                                    != 1) return false;
+                            db.update(
+                                    "UPDATE workflow_reply_execution SET capability_hash=? WHERE"
+                                            + " execution_id=?",
+                                    dispatch.capabilityHash(),
+                                    id);
+                            db.update(
+                                    "UPDATE workflow_control SET claimed_at=? WHERE execution_id=?",
+                                    System.currentTimeMillis(),
+                                    id);
+                            db.update(
+                                    "UPDATE workflow_dispatch SET state='dispatching' WHERE"
+                                            + " execution_id=?",
+                                    id);
+                            return true;
+                        });
+        if (!claimed) return;
         try {
             prepared.dispatch()
                     .send(
@@ -352,58 +410,144 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
                                             prepared.identity(),
                                             dispatch.capability(),
                                             result));
-            jdbc.update(
-                    "UPDATE workflow_dispatch SET state='accepted' WHERE execution_id=?",
-                    context.executionId());
+            finishDispatch(id, "accepted");
         } catch (ReplyRouter.Rejected invalid) {
-            jdbc.update(
-                    "UPDATE workflow_dispatch SET state=? WHERE execution_id=?",
-                    "error:" + invalid.code(),
-                    context.executionId());
+            finishDispatch(id, "error:" + invalid.code());
             throw invalid;
         } catch (ResponseStatusException rejected) {
-            jdbc.update(
-                    "UPDATE workflow_dispatch SET state='rejected' WHERE execution_id=?",
-                    context.executionId());
+            finishDispatch(id, "rejected");
             throw rejected;
         } catch (RuntimeException failed) {
-            jdbc.update(
-                    "UPDATE workflow_dispatch SET state='unknown' WHERE execution_id=?",
-                    context.executionId());
+            finishDispatch(id, "unknown");
         }
-        return receipt(context);
     }
 
-    private String dispatchState(String executionId) {
-        List<String> states =
-                jdbc.queryForList(
-                        "SELECT state FROM workflow_dispatch WHERE execution_id=?",
-                        String.class,
-                        executionId);
-        return states.size() == 1 ? states.get(0) : "unknown";
+    private void finishDispatch(String id, String state) {
+        jdbc.update(
+                "UPDATE workflow_dispatch SET state=? WHERE execution_id=? AND state='dispatching'",
+                state,
+                id);
+    }
+
+    private static final org.slf4j.Logger log =
+            org.slf4j.LoggerFactory.getLogger(ScopedWorkflowService.class);
+    private final AtomicBoolean recovering = new AtomicBoolean();
+
+    @Scheduled(initialDelay = 3000, fixedDelay = 10000)
+    public void recoverPending() {
+        if (!recovering.compareAndSet(false, true)) return;
+        // Do not block SSE polling while an engine is unavailable.
+        CompletableFuture.runAsync(
+                () -> {
+                    try {
+                        var ids =
+                                jdbc.queryForList(
+                                        "SELECT execution_id FROM workflow_pending WHERE due_at<=?"
+                                                + " ORDER BY due_at LIMIT 16",
+                                        String.class,
+                                        System.currentTimeMillis());
+                        for (String id : ids) {
+                            try {
+                                recover(id);
+                            } catch (RuntimeException unavailable) {
+                                // One bad entry must not starve the rest of the queue or log its
+                                // payload.
+                                jdbc.update(
+                                        "UPDATE workflow_pending SET due_at=? WHERE execution_id=?",
+                                        System.currentTimeMillis() + 15000,
+                                        id);
+                                log.warn("Workflow recovery deferred for execution {}", id);
+                            }
+                        }
+                    } catch (RuntimeException unavailable) {
+                        log.warn("Workflow recovery scan unavailable");
+                    } finally {
+                        recovering.set(false);
+                    }
+                });
+    }
+
+    private void recover(String id) {
+        record Pending(RequestContext context, String destination, String payload) {}
+        var entries =
+                store.change(
+                        id,
+                        (tx, db) ->
+                                db.query(
+                                        "SELECT c.destination,p.payload FROM workflow_pending p"
+                                                + " JOIN workflow_control c ON"
+                                                + " c.execution_id=p.execution_id WHERE"
+                                                + " p.execution_id=?",
+                                        (rs, n) ->
+                                                new Pending(
+                                                        tx.execution().context(),
+                                                        rs.getString(1),
+                                                        rs.getString(2)),
+                                        id));
+        if (entries.isEmpty()) return;
+        var item = entries.get(0);
+        var context = item.context();
+        try {
+            if (!hash(context.bindingId()
+                            + "\n"
+                            + context.bindingRevision()
+                            + "\n"
+                            + item.payload())
+                    .equals(context.inputDigest()))
+                throw new ReplyRouter.Rejected(ReplyRouter.Code.CONFLICT);
+            var prepared = resolve(context, item.destination());
+            dispatch(context, prepared, JSON.parseObject(item.payload()));
+        } catch (ReplyRouter.Rejected | ResponseStatusException rejected) {
+            boolean temporary =
+                    rejected instanceof ResponseStatusException http
+                            && (http.getStatusCode().is5xxServerError()
+                                    || http.getStatusCode().value() == 404);
+            store.change(
+                    id,
+                    (tx, db) -> {
+                        if (temporary)
+                            db.update(
+                                    "UPDATE workflow_pending SET due_at=? WHERE execution_id=?",
+                                    System.currentTimeMillis() + 15000,
+                                    id);
+                        else if (db.update("DELETE FROM workflow_pending WHERE execution_id=?", id)
+                                == 1)
+                            db.update(
+                                    "UPDATE workflow_dispatch SET state=? WHERE execution_id=?",
+                                    rejected instanceof ReplyRouter.Rejected error
+                                            ? "error:" + error.code()
+                                            : "rejected",
+                                    id);
+                        return null;
+                    });
+        }
+    }
+
+    public Map<String, Object> lookup(Identity actor, String subscription, String clientRequest) {
+        requireId(clientRequest);
+        subscription(actor, subscription);
+        var context =
+                store.findRequest(
+                        hash(actor.subject() + "\n" + subscription + "\n" + clientRequest));
+        if (context == null) throw new ReplyRouter.Rejected(ReplyRouter.Code.NOT_FOUND);
+        return status(actor, subscription, context.executionId());
     }
 
     public Map<String, Object> status(Identity actor, String subscription, String execution) {
-        var progress = router.progress(actor, subscription, execution);
-        String dispatch = dispatchState(execution);
-        if (dispatch.startsWith("error:")) dispatch = "rejected";
-        if (dispatch.equals("dispatching") && progress.outcome().equals("EXPIRED"))
-            dispatch = "unknown";
-        return Map.of(
-                "executionId",
-                execution,
-                "dispatch",
-                dispatch,
-                "outcome",
-                progress.outcome(),
-                "sequence",
-                progress.sequence(),
-                "deadline",
-                progress.deadline().toString());
+        return control.status(actor, subscription, execution);
+    }
+
+    public Map<String, Object> verify(Identity actor, String subscription, String execution) {
+        return control.verify(actor, subscription, execution);
+    }
+
+    public Map<String, Object> cancel(
+            Identity actor, String subscription, String execution, boolean deliveryOnly) {
+        return control.cancel(actor, subscription, execution, deliveryOnly);
     }
 
     private Map<String, Object> receipt(RequestContext context) {
-        String state = dispatchState(context.executionId());
+        String state = ExecutionControl.state(jdbc, context.executionId()).dispatch();
         if (state.startsWith("error:"))
             throw new ReplyRouter.Rejected(ReplyRouter.Code.valueOf(state.substring(6)));
         if (state.equals("rejected"))
@@ -424,6 +568,11 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
     public List<ReplyRouter.Frame> results(
             Identity actor, String subscription, String execution, long after) {
         return router.replay(actor, subscription, execution, after, 100);
+    }
+
+    List<ReplyRouter.Frame> live(
+            Identity actor, String subscription, String execution, long after) {
+        return router.replay(actor, subscription, execution, after, 100, true);
     }
 
     public ReplyRouter.Frame callback(String execution, String key, ReplyRouter.Result result) {

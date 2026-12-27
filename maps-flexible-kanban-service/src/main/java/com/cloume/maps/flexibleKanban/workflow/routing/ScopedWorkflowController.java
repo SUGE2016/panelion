@@ -82,6 +82,33 @@ public class ScopedWorkflowController {
         return service.status(service.identity(auth), subscriptionId, id);
     }
 
+    @GetMapping("/requests")
+    public Map<String, Object> lookup(
+            @RequestHeader("Authorization") String auth,
+            @RequestParam("subscription-id") String subscription,
+            @RequestParam("client-request-id") String clientRequest) {
+        return service.lookup(service.identity(auth), subscription, clientRequest);
+    }
+
+    public record Cancellation(String subscriptionId, boolean deliveryOnly) {}
+
+    @PostMapping("/executions/{id}/cancellations")
+    public Map<String, Object> cancel(
+            @RequestHeader("Authorization") String auth,
+            @PathVariable String id,
+            @RequestBody Cancellation input) {
+        return service.cancel(
+                service.identity(auth), input.subscriptionId(), id, input.deliveryOnly());
+    }
+
+    @PostMapping("/executions/{id}/verifications")
+    public Map<String, Object> verify(
+            @RequestHeader("Authorization") String auth,
+            @PathVariable String id,
+            @RequestParam("subscription-id") String subscription) {
+        return service.verify(service.identity(auth), subscription, id);
+    }
+
     @GetMapping("/executions/{id}/results")
     public List<ReplyRouter.Frame> results(
             @RequestHeader("Authorization") String auth,
@@ -101,7 +128,7 @@ public class ScopedWorkflowController {
             throws IOException {
         if (cursor != null) after = Long.parseLong(cursor);
         Identity actor = service.identity(auth);
-        List<ReplyRouter.Frame> replay = service.results(actor, subscriptionId, id, after);
+        service.live(actor, subscriptionId, id, after);
         if (streams.size() >= 1024
                 || streams.values().stream().filter(s -> s.actor.equals(actor)).count() >= 32)
             throw new org.springframework.web.server.ResponseStatusException(
@@ -127,7 +154,7 @@ public class ScopedWorkflowController {
                 (key, stream) -> {
                     try {
                         List<ReplyRouter.Frame> frames =
-                                service.results(
+                                service.live(
                                         stream.actor,
                                         stream.subscription,
                                         stream.execution,
@@ -176,7 +203,7 @@ public class ScopedWorkflowController {
                     case FORBIDDEN -> HttpStatus.FORBIDDEN;
                     case NOT_FOUND -> HttpStatus.NOT_FOUND;
                     case EXPIRED -> HttpStatus.GONE;
-                    case CONFLICT -> HttpStatus.CONFLICT;
+                    case CANCELLATION_UNSUPPORTED, CONFLICT -> HttpStatus.CONFLICT;
                     case INVALID_RESULT -> HttpStatus.UNPROCESSABLE_ENTITY;
                 };
         return ResponseEntity.status(status).body(Map.of("errorCode", error.code().name()));

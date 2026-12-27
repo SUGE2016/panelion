@@ -84,6 +84,7 @@ public class PageRoute extends BaseResource {
      * 存储app的数据
      */
     @Getter(onMethod = @__( @JsonIgnore))
+    @jakarta.persistence.Column(columnDefinition = "text")
     private String dataString = "{}";
 
     /**

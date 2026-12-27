@@ -10,6 +10,14 @@
 
 SQLite 可在后端停止后执行 `sqlite3 kanban.db ".backup 'backup/kanban.db'"`。MySQL 使用一致性逻辑备份或存储快照；PostgreSQL 使用 `pg_dump` 或存储快照。备份目录由部署者创建，密码通过交互或受保护的环境配置提供。
 
+## 工作流执行记录
+
+使用 `ddl-auto=update` 启动时，MySQL、PostgreSQL 中原为 `varchar(255)` 的 `page_route.data_string` 和 `page_route_client.data_string` 自动扩为 `text`，用于保存事件绑定和输入输出 Schema。由 DBA 管理结构时，在启动前核对并扩展这两列。原有 TEXT 列保持不变。
+
+备份和恢复同一时点的 `workflow_reply_execution`、`workflow_reply_result`、`workflow_subscription`、`workflow_dispatch`、`workflow_control` 和 `workflow_pending`。恢复旧快照之前停用外部执行入口，核对备份时处于待派发状态的任务是否已在外部完成，避免恢复后重复执行业务。
+
+使用隔离 Docker 数据库运行 `python scripts/test_scoped_workflow.py --database mysql` 或 `--database postgres`，可验证长绑定、权限、结果和停止回执状态跨重启保留。验证升级时同时指定 `KANBAN_PREVIOUS_SERVICE_JAR` 和 `KANBAN_TEST_JAR`，分别指向升级前后的服务。
+
 ## 回退
 
 停止新后端，将升级前备份恢复到独立数据库或目录，再让旧 JAR 指向该恢复副本。对象存储和环境配置一同恢复至匹配状态。回退会舍弃升级后的业务变更，需先确认是否需要另行导出这些变更。

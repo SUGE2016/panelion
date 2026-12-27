@@ -43,6 +43,7 @@ public final class ReplyRouter {
         EXPIRED,
         CONFLICT,
         INVALID_RESULT,
+        CANCELLATION_UNSUPPORTED,
         NOT_FOUND
     }
 
@@ -100,6 +101,10 @@ public final class ReplyRouter {
             return capability;
         }
 
+        String capabilityHash() {
+            return digest(capability);
+        }
+
         @Override
         public String toString() {
             return "Dispatch[executionId=" + executionId + "]";
@@ -146,6 +151,10 @@ public final class ReplyRouter {
 
         boolean revoked();
 
+        default boolean stopped() {
+            return false;
+        }
+
         void revoke();
 
         Result find(String resultId);
@@ -163,6 +172,13 @@ public final class ReplyRouter {
     }
 
     public Dispatch register(RequestContext context, String engineIdentity) {
+        checkStart(context);
+        Dispatch ticket = ticket(context.executionId());
+        store.create(new Execution(context, ticket.capabilityHash(), engineIdentity));
+        return ticket;
+    }
+
+    void checkStart(RequestContext context) {
         if (!policy.canExecute(context)) throw new Rejected(Code.FORBIDDEN);
         ensureLive(context);
         for (Target target : context.outputs().values()) {
@@ -170,11 +186,13 @@ public final class ReplyRouter {
                 throw new Rejected(Code.FORBIDDEN);
             }
         }
+    }
+
+    Dispatch ticket(String executionId) {
         byte[] secret = new byte[32];
         random.nextBytes(secret);
         String capability = Base64.getUrlEncoder().withoutPadding().encodeToString(secret);
-        store.create(new Execution(context, digest(capability), engineIdentity));
-        return new Dispatch(context.executionId(), capability);
+        return new Dispatch(executionId, capability);
     }
 
     /**
@@ -193,6 +211,7 @@ public final class ReplyRouter {
                                 throw new Rejected(Code.FORBIDDEN);
                             }
                             if (tx.revoked()) throw new Rejected(Code.FORBIDDEN);
+                            if (tx.stopped()) throw new Rejected(Code.CONFLICT);
                             ensureLive(context);
                             if (!policy.canExecute(context)) throw new Rejected(Code.FORBIDDEN);
                             Target target = context.outputs().get(result.output());
@@ -223,6 +242,7 @@ public final class ReplyRouter {
                     RequestContext context = existing(tx).context();
                     authorize(context.identity(), context, saved.target());
                     if (tx.revoked()) throw new Rejected(Code.FORBIDDEN);
+                    if (tx.stopped()) return null;
                     Result latest = tx.latest();
                     if (latest != null && saved.result().sequence() == latest.sequence()) {
                         delivery.send(context.identity(), context.subscription(), saved);
@@ -237,11 +257,22 @@ public final class ReplyRouter {
      */
     public List<Frame> replay(
             Identity reader, String subscriptionId, String executionId, long after, int limit) {
+        return replay(reader, subscriptionId, executionId, after, limit, false);
+    }
+
+    List<Frame> replay(
+            Identity reader,
+            String subscriptionId,
+            String executionId,
+            long after,
+            int limit,
+            boolean live) {
         if (after < 0 || limit < 1 || limit > 500) throw new Rejected(Code.INVALID_RESULT);
         return store.transaction(
                 executionId,
                 tx -> {
                     RequestContext context = readable(tx, reader, subscriptionId);
+                    if (live && tx.stopped()) throw new Rejected(Code.CONFLICT);
                     return tx.after(after, limit).stream()
                             .map(
                                     result -> {
@@ -262,24 +293,27 @@ public final class ReplyRouter {
         return context;
     }
 
+    RequestContext control(Transaction tx, Identity reader, String subscription) {
+        var context = readable(tx, reader, subscription);
+        if (!policy.canExecute(context)) throw new Rejected(Code.FORBIDDEN);
+        return context;
+    }
+
     public record Progress(String outcome, long sequence, Instant deadline) {}
 
     public Progress progress(Identity reader, String subscriptionId, String executionId) {
-        return store.transaction(
-                executionId,
-                tx -> {
-                    RequestContext context = readable(tx, reader, subscriptionId);
-                    Result latest = tx.latest();
-                    if (latest != null) authorize(reader, context, frame(context, latest).target());
-                    boolean expired = !clock.instant().isBefore(context.deadline());
-                    boolean pending = latest == null || latest.kind() == Kind.PROGRESS;
-                    String outcome =
-                            expired && pending
-                                    ? "EXPIRED"
-                                    : latest == null ? "PENDING" : latest.kind().name();
-                    return new Progress(
-                            outcome, latest == null ? 0 : latest.sequence(), context.deadline());
-                });
+        return store.transaction(executionId, tx -> progress(tx, reader, subscriptionId));
+    }
+
+    Progress progress(Transaction tx, Identity reader, String subscriptionId) {
+        RequestContext context = readable(tx, reader, subscriptionId);
+        Result latest = tx.latest();
+        if (latest != null) authorize(reader, context, frame(context, latest).target());
+        boolean expired = expired(context);
+        boolean pending = latest == null || latest.kind() == Kind.PROGRESS;
+        String outcome =
+                expired && pending ? "EXPIRED" : latest == null ? "PENDING" : latest.kind().name();
+        return new Progress(outcome, latest == null ? 0 : latest.sequence(), context.deadline());
     }
 
     public void revoke(Identity actor, String subscriptionId, String executionId) {
@@ -304,12 +338,13 @@ public final class ReplyRouter {
         }
     }
 
+    boolean expired(RequestContext context) {
+        return !clock.instant().isBefore(context.deadline());
+    }
+
     private void ensureLive(RequestContext context) {
-        Instant now = clock.instant();
-        if (!now.isBefore(context.deadline())
-                || !now.isBefore(context.subscription().expiresAt())) {
-            throw new Rejected(Code.EXPIRED);
-        }
+        // RequestContext already enforces deadline <= subscription expiry.
+        if (expired(context)) throw new Rejected(Code.EXPIRED);
     }
 
     private static Execution existing(Transaction tx) {
