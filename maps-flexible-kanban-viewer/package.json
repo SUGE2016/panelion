@@ -14,10 +14,10 @@
     "@antv/x6": "^1.30.1",
     "@antv/x6-vue-shape": "^1.4.2",
     "@vue/composition-api": "^1.7.0",
-    "axios": "1.21.1",
+    "axios": "1.23.0",
     "core-js": "^3.6.5",
     "default-passive-events": "^2.0.0",
-    "echarts": "^5.2.2",
+    "echarts": "6.1.0",
     "element-ui": "^2.15.1",
     "hqit-plugin": "^1.2.8",
     "insert-css": "^2.0.0",
@@ -71,7 +71,13 @@
     "webpack-dev-server": "6.1.0",
     "webpack": "5.104.1",
     "cross-spawn@<7.0.0": "6.0.8",
-    "cross-spawn@>=7.0.0 <7.1.1": "7.1.1"
+    "cross-spawn@>=7.0.0 <7.1.1": "7.1.1",
+    "mocha": {
+      "diff": "5.2.2"
+    },
+    "glob@^10.0.0": "14.0.9",
+    "minimatch@>=9 <11": "11.0.28",
+    "css-what@^6.0.0": "8.1.0"
   },
   "description": "柔性看板展示端：登录、应用列表与看板展示",
   "license": "SEE LICENSE IN LICENSE.zh-CN.md",
