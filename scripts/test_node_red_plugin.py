@@ -482,15 +482,22 @@ def main():
                         "deadline",
                         "after",
                     }
-                    view.reload()
+                    # The tab retained a cursor newer than the restored server log.
+                    saved[0]["after"] = 999
+                    view.evaluate(
+                        "v => sessionStorage.setItem('panelion.workflow.pending', JSON.stringify(v))",
+                        saved,
+                    )
+                    with view.expect_response(lambda r: "/stream?" in r.url and r.status == 409):
+                        view.reload()
                     expect(view.get_by_label("Result", exact=True)).to_have_text(
                         "24", timeout=15000
                     )
-                    assert requests == ["POST", "GET"], requests
+                    assert requests == ["POST", "GET", "GET"], requests
                     view.wait_for_function("!sessionStorage.getItem('panelion.workflow.pending')")
                     expect(views[1].get_by_label("Result", exact=True)).to_have_text("6")
                     print(
-                        "PASS: lost acknowledgement, disconnected SSE and reload resume without another POST"
+                        "PASS: lost acknowledgement, disconnected SSE and stale cursor resume without another POST"
                     )
                     assert not errors, errors
                     print(

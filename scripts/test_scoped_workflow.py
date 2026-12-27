@@ -651,6 +651,27 @@ def main(database_options=None):
                 assert error.code == 400 and json.load(error) == {"errorCode": "INVALID_REQUEST"}, (
                     error.code
                 )
+            stream_request.add_header("Last-Event-ID", "999")
+            try:
+                with urllib.request.urlopen(stream_request, timeout=5):
+                    raise AssertionError("Unknown replay cursor accepted")
+            except urllib.error.HTTPError as error:
+                assert error.code == 409 and json.load(error) == {"errorCode": "RESYNC_REQUIRED"}, (
+                    error.code
+                )
+            assert (
+                call(
+                    base
+                    + "/executions/"
+                    + first["executionId"]
+                    + "/results?subscriptionId="
+                    + a["id"]
+                    + "&after=999",
+                    token=alice,
+                    status=409,
+                )["errorCode"]
+                == "RESYNC_REQUIRED"
+            )
             stream_request.add_header("Last-Event-ID", "0")
             with urllib.request.urlopen(stream_request, timeout=5) as replay:
                 lines = [json.loads(line[5:]) for line in replay if line.startswith(b"data:")]

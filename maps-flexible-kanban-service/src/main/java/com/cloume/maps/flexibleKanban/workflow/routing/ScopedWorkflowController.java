@@ -203,7 +203,7 @@ public class ScopedWorkflowController {
                     case FORBIDDEN -> HttpStatus.FORBIDDEN;
                     case NOT_FOUND -> HttpStatus.NOT_FOUND;
                     case EXPIRED -> HttpStatus.GONE;
-                    case CANCELLATION_UNSUPPORTED, CONFLICT -> HttpStatus.CONFLICT;
+                    case RESYNC_REQUIRED, CANCELLATION_UNSUPPORTED, CONFLICT -> HttpStatus.CONFLICT;
                     case INVALID_RESULT -> HttpStatus.UNPROCESSABLE_ENTITY;
                 };
         return ResponseEntity.status(status)

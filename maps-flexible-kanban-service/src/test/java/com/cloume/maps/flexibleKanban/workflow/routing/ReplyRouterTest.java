@@ -286,7 +286,11 @@ class ReplyRouterTest {
         rejected(
                 Code.CONFLICT,
                 () -> router.accept("a", "engine", d.capability(), result("late", 4, Kind.FAILED)));
-        assertEquals(1, router.replay(alice, "tab", "a", 2, 10).size());
+        assertEquals(1, router.replay(alice, "tab", "a", 2, 1).size());
+        assertTrue(router.replay(alice, "tab", "a", 3, 1).isEmpty());
+        rejected(Code.RESYNC_REQUIRED, () -> router.replay(alice, "tab", "a", 1, 10));
+        rejected(Code.RESYNC_REQUIRED, () -> router.replay(alice, "tab", "a", 4, 10));
+        rejected(Code.FORBIDDEN, () -> router.replay(alice, "other", "a", 4, 10));
     }
 
     @Test
