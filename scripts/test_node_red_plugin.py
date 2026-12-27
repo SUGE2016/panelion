@@ -440,12 +440,58 @@ def main():
                         "6", timeout=15000
                     )
                     expect(views[0].get_by_label("Result", exact=True)).to_have_text("14")
-                    views[0].get_by_label("Quantity", exact=True).fill("9")
-                    views[0].get_by_role("button", name="Calculate", exact=True).click()
+                    # Lose the committed POST response and the initial SSE connection.
+                    # Recovery must use the original request key without running the flow again.
+                    view = views[0]
+                    requests = []
+                    view.on(
+                        "request",
+                        lambda request: requests.append(request.method)
+                        if "/workflow/requests" in request.url
+                        else None,
+                    )
+
+                    def lose_ack(route):
+                        assert route.fetch().status == 202
+                        route.abort("connectionfailed")
+
+                    view.route("**/workflow/requests", lose_ack, times=1)
+                    view.route("**/executions/*/stream?*", lambda route: route.abort(), times=1)
+                    view.get_by_label("Quantity", exact=True).fill("9")
+                    view.get_by_role("button", name="Calculate", exact=True).click()
                     expect(views[0].get_by_label("Result", exact=True)).to_have_text(
                         "18", timeout=15000
                     )
+                    assert requests == ["POST", "GET"], requests
+                    requests.clear()
+                    # Hold the first stream away from the tab, then reload after acceptance.
+                    view.route(
+                        "**/executions/*/stream?*", lambda route: route.fulfill(status=503), times=1
+                    )
+                    view.get_by_label("Quantity", exact=True).fill("12")
+                    with view.expect_response(lambda r: "/stream?" in r.url and r.status == 503):
+                        view.get_by_role("button", name="Calculate", exact=True).click()
+                    saved = view.evaluate(
+                        "JSON.parse(sessionStorage.getItem('panelion.workflow.pending'))"
+                    )
+                    assert len(saved) == 1 and set(saved[0]) == {
+                        "appId",
+                        "pageId",
+                        "subscriptionId",
+                        "clientRequestId",
+                        "deadline",
+                        "after",
+                    }
+                    view.reload()
+                    expect(view.get_by_label("Result", exact=True)).to_have_text(
+                        "24", timeout=15000
+                    )
+                    assert requests == ["POST", "GET"], requests
+                    view.wait_for_function("!sessionStorage.getItem('panelion.workflow.pending')")
                     expect(views[1].get_by_label("Result", exact=True)).to_have_text("6")
+                    print(
+                        "PASS: lost acknowledgement, disconnected SSE and reload resume without another POST"
+                    )
                     assert not errors, errors
                     print(
                         "PASS: controlled Viewer -> real Node-RED Event/Reply plugin -> scoped callback/SSE; two browser contexts do not cross-update",
