@@ -18,7 +18,9 @@ module.exports = {
     css: {
         loaderOptions: {
             scss: {
-                additionalData: `@use "./src/assets/styles/global.scss";`,
+                api: "modern",
+                sassOptions: { loadPaths: [__dirname] },
+                additionalData: `@use "src/assets/styles/global.scss";`,
             },
         },
     },
