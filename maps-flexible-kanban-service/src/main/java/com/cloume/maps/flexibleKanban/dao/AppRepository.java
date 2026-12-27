@@ -19,6 +19,11 @@ import java.util.List;
 public interface AppRepository extends JpaRepository<App, String>, JpaSpecificationExecutor<App> {
     List<App> findAllByIsRemovedFalse();
 
+    // Serialize both publishing entry points without incrementing the draft edit clock.
+    @Modifying(clearAutomatically = true)
+    @Query("update App a set a.releaseVersion = a.releaseVersion where a.id = ?1 and a.isRemoved = false")
+    int lockPublication(String id);
+
     // Claim the edit before reading the draft. The row stays locked until the save commits.
     @Modifying(clearAutomatically = true)
     @Query("update App a set a.lastUpdateTime = case when a.lastUpdateTime >= ?3 "

@@ -17,6 +17,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 from service_fixture import ROOT, ServiceFixture, free_port
+from test_scoped_workflow import preview_server
 
 
 def main():
@@ -42,7 +43,13 @@ def main():
                 "handlers": {"calculate": str(uuid.uuid4())},
             }
         )
+    preview_id = str(uuid.uuid4())
+    previews = []
+    sandbox = preview_server(preview_id, previews, port)
     env = {
+        "KANBAN_PREVIEW_HANDLER": preview_id,
+        "KANBAN_PREVIEW_TOKEN": "preview-only",
+        "KANBAN_PREVIEW_URL": f"http://127.0.0.1:{sandbox.server_port}/preview",
         "SPRING_APPLICATION_JSON": json.dumps(
             {"kanban": {"workflow": {"connections": connections}}}
         ),
@@ -52,7 +59,7 @@ def main():
         "KANBAN_WORKFLOW_TOKEN": ingress,
         "KANBAN_WORKFLOW_BASE_URL": f"http://127.0.0.1:{port}/red",
     }
-    with ServiceFixture(env) as service:
+    with sandbox, ServiceFixture(env) as service:
         admin = service.login()["access_token"]
 
         def call(path, method="GET", body=None):
@@ -69,7 +76,12 @@ def main():
         runtime = service.directory / "node-red"
         runtime.mkdir()
         flows = [
-            {"id": "double", "type": "tab", "label": "Double quantity"},
+            {
+                "id": "double",
+                "type": "tab",
+                "label": "Double quantity",
+                "info": json.dumps({"kanban": {"handlerId": preview_id}}),
+            },
             {"id": "conn", "type": "panelion-connection", "baseUrl": service.base},
             {
                 "id": "event",
@@ -168,7 +180,10 @@ def main():
                 "src": src,
                 "propertiesString": "{}",
                 "eventsString": json.dumps(
-                    {"emits": [{"name": "calculate"}], "listens": [{"name": "in"}]}
+                    {
+                        "emits": [{"name": "calculate"}],
+                        "listens": [{"name": "in"}, {"name": "calculated"}],
+                    }
                 ),
                 "metaString": json.dumps(
                     {"format": "custom-element", "runtime": "vue2", "tag": "panelion-reply-probe"}
@@ -603,8 +618,23 @@ def main():
                         bind(handler_id, placed["id"], binding["id"], contract["workflowRevision"])
                         return publish()
 
-                    def publish():
-                        call("/app/publishApp", "POST", {"id": app["id"]})
+                    workflow = "/api/v2/workflow"
+
+                    def publish(restore=None):
+                        draft = call(workflow + "/drafts?app-id=" + app["id"])
+                        request = {"appId": app["id"], "expectedRevision": draft["revision"]}
+                        if restore is not None:
+                            request["previousPublishedRevision"] = restore
+                        validation = call(workflow + "/validations", "POST", request)
+                        request.update(
+                            validationDigest=validation["validationDigest"],
+                            idempotencyKey=str(uuid.uuid4()),
+                        )
+                        call(
+                            workflow + ("/rollbacks" if restore is not None else "/releases"),
+                            "POST",
+                            request,
+                        )
                         status, sub = service.call(
                             "/api/v2/workflow/subscriptions",
                             "POST",
@@ -645,11 +675,31 @@ def main():
                             time.sleep(0.1)
                         raise AssertionError("Scoped result did not arrive")
 
-                    sub = pin()
+                    contract["workflowRevision"] = manifest()
+                    bind(handler_id, placed["id"], binding["id"], contract["workflowRevision"])
+                    draft = call(workflow + "/drafts?app-id=" + app["id"])
+                    trial = call(
+                        workflow + "/previews",
+                        "POST",
+                        {
+                            "appId": app["id"],
+                            "expectedRevision": draft["revision"],
+                            "pageId": page["id"],
+                            "bindingId": binding["id"],
+                            "data": {"quantity": 7},
+                        },
+                    )
+                    assert trial["outputs"] == {"calculated": {"value": 14}} and len(previews) == 1
+                    sandbox.shutdown()
+                    sub = publish()
                     assert execute(sub, "invalid", "7")[0] == 422
                     status, receipt = execute(sub, "pinned")
                     assert status == 202, (status, receipt)
                     result(sub, receipt, 14)
+                    first_version = call(workflow + "/releases?app-id=" + app["id"])[0][
+                        "releaseVersion"
+                    ]
+                    double_nodes = json.loads(json.dumps(exported_nodes))
                     previous = contract["workflowRevision"]
                     next(row for row in exported_nodes if row["id"] == "calculate")["func"] = (
                         "msg.payload={value:Number(msg.payload.quantity)*3}; return msg;"
@@ -671,6 +721,24 @@ def main():
                     status, receipt = execute(sub, "republished")
                     assert status == 202, (status, receipt)
                     result(sub, receipt, 21)
+                    deploy(double_nodes)
+                    assert manifest() == previous
+                    sub = publish(first_version)
+                    status, receipt = execute(sub, "restored")
+                    assert status == 202
+                    result(sub, receipt, 14)
+                    restored = views[1]
+                    restored.reload()
+                    expect(restored.get_by_label("Result", exact=True)).to_have_text(
+                        "Waiting", timeout=15000
+                    )
+                    restored.get_by_role("button", name="Calculate", exact=True).click()
+                    expect(restored.get_by_label("Result", exact=True)).to_have_text(
+                        "14", timeout=15000
+                    )
+                    print(
+                        "PASS: Node-RED validated release and rollback 14 -> 21 -> 14", flush=True
+                    )
                     print(
                         "PASS: stale deployment rejected, invalid input, drift rejection and re-pin/publish recovery",
                         flush=True,

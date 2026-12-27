@@ -105,6 +105,13 @@ class WorkflowDrafts {
         }
     }
 
+    interface DraftCommand {
+        @com.fasterxml.jackson.annotation.JsonAnySetter
+        default void rejectUnknown(String name, Object value) {
+            throw new IllegalArgumentException("Unknown command field");
+        }
+    }
+
     static boolean active(BaseResource item) {
         return item != null && !Boolean.TRUE.equals(item.getIsRemoved());
     }
