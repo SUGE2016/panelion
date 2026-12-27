@@ -61,6 +61,12 @@ export default {
 
 
     // 页面管理模块开始
+    getPage(pageId) {
+        return service({
+            url: `${prefix}/pages/${encodeURIComponent(pageId)}`,
+            method: 'get',
+        })
+    },
     getPageList(params) {
         // 页面
         return service({

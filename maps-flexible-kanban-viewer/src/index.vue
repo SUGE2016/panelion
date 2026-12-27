@@ -324,7 +324,7 @@ export default {
       totalMessages: 0, // 总消息数（新增）
       unreadMessagesCount: 0, // 未读消息
       currentTab: 'all', // 新增当前标签状态
-      baseUrl: window._config ? window._config.baseUrlMessage : "", //vue文件可能会用到的baseUrl
+      baseUrl: (window._config?.baseUrlMessage || "").trim().replace(/\/+$/, ""), //vue文件可能会用到的baseUrl
       menuLogoPath: window._config.menuLogoPath, // 新增一个状态来判断是否允许手动登录
       /* PDA消息弹框 结束*/
       mqConfig: {},
@@ -408,6 +408,7 @@ export default {
     /* PDA消息弹框 开始*/
     // 获取未读信息的数量
     getMessageCount() {
+      if (!this.baseUrl) return;
       this.$widget
         .service({
           url: `${this.baseUrl}/api/message/unread/count`,
@@ -429,6 +430,7 @@ export default {
     },
     // 获取消息信息
     getMessageInfoList() {
+      if (!this.baseUrl) return;
       this.$refs.pda_message_drawer.initLoading = true;
       this.$widget
         .service({

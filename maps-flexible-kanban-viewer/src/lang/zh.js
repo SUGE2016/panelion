@@ -9,6 +9,7 @@ module.exports = {
   apps: "应用",
   searchApps: "搜索应用名称",
   appImport: "导入应用",
+  pageUnavailable: "页面不存在或无权访问",
   appImportFail: "导入失败",
   emptyApps: "暂无应用",
   appStatusOn: "已启用",

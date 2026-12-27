@@ -9,6 +9,7 @@ module.exports = {
   apps: "Apps",
   searchApps: "Search apps",
   appImport: "Import app",
+  pageUnavailable: "Page not found or access denied",
   appImportFail: "Import failed",
   emptyApps: "No apps yet",
   appStatusOn: "Enabled",
