@@ -36,3 +36,4 @@ maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/workfl
 maps-flexible-kanban-service/src/test/java/com/cloume/maps/flexibleKanban/workflow/WorkflowEnginesTest.java
 maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/workflow/routing/ExecutionControl.java
 maps-flexible-kanban-service/src/test/java/com/cloume/maps/flexibleKanban/config/BrokerEnvironmentPostProcessorTest.java
+maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/model/ResourceId.java

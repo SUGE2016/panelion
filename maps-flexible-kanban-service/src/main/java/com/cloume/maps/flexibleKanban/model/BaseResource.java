@@ -2,9 +2,7 @@ package com.cloume.maps.flexibleKanban.model;
 
 import io.swagger.annotations.ApiModelProperty;
 import lombok.Data;
-import org.hibernate.annotations.GenericGenerator;
 
-import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
 import jakarta.persistence.MappedSuperclass;
 import java.io.Serializable;
@@ -20,8 +18,7 @@ public class BaseResource implements Serializable {
      * 唯一标识id
      */
     @Id
-    @GeneratedValue(generator = "system-uuid")
-    @GenericGenerator(name = "system-uuid", strategy = "uuid")
+    @ResourceId
     @ApiModelProperty(hidden = true)
     private String id;
 
