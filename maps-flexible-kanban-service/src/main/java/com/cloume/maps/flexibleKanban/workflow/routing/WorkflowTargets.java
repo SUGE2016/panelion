@@ -51,7 +51,8 @@ public class WorkflowTargets {
 
     public Map<String, Object> list(
             String appId, String pageId, String revision, int cursor, int limit) {
-        if (engineUser.equals(access.current().getName())) AppAccess.deny();
+        String subject = access.current().getName();
+        if (engineUser.equals(subject) || handlers.isExecutionUser(subject)) AppAccess.deny();
         if (cursor < 0 || cursor > 100000 || limit < 1 || limit > 100)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid pagination");
         var pageable = PageRequest.of(cursor, limit, Sort.by("id"));

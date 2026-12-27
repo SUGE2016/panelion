@@ -2,6 +2,8 @@ maps-flexible-kanban-android/app/src/main/java/com/cloume/maps/view/UrlPolicy.ja
 maps-flexible-kanban-android/app/src/test/java/com/cloume/maps/security/NetworkSecurityTest.java
 maps-flexible-kanban-android/app/src/test/java/com/cloume/maps/view/UrlPolicyTest.java
 maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/security/SecurityConfig.java
+maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/security/ApiRateFilter.java
+maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/security/ApiAudit.java
 maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/utils/BoundedArchive.java
 maps-flexible-kanban-service/src/test/java/com/cloume/maps/flexibleKanban/security/BoundedArchiveTest.java
 maps-flexible-kanban-service/src/test/java/com/cloume/maps/flexibleKanban/security/JsonSafetyTest.java
@@ -28,3 +30,6 @@ maps-flexible-kanban-service/src/test/java/com/cloume/maps/flexibleKanban/securi
 maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/config/SqlitePoolConfiguration.java
 maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/config/ReplyStoreConfiguration.java
 maps-flexible-kanban-service/src/test/java/com/cloume/maps/flexibleKanban/config/SqlitePoolConfigurationTest.java
+maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/workflow/WorkflowEngine.java
+maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/workflow/WorkflowEngines.java
+maps-flexible-kanban-service/src/test/java/com/cloume/maps/flexibleKanban/workflow/WorkflowEnginesTest.java

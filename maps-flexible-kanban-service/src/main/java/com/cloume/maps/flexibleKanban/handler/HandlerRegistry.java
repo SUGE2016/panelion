@@ -6,6 +6,8 @@ import com.cloume.maps.flexibleKanban.model.vo.EventVo;
 import com.cloume.maps.flexibleKanban.security.access.AppAccess;
 import com.cloume.maps.flexibleKanban.security.access.AppAccess.HandlerScope;
 import com.cloume.maps.flexibleKanban.workflow.WorkflowProvider;
+import com.cloume.maps.flexibleKanban.workflow.WorkflowEngines;
+import com.cloume.maps.flexibleKanban.workflow.WorkflowEngine;
 import com.cloume.maps.flexibleKanban.workflow.routing.WorkflowSchema;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -27,6 +29,13 @@ public class HandlerRegistry {
 
     @Autowired
     private WorkflowProvider workflowProvider;
+
+    @Autowired
+    private WorkflowEngines engines;
+
+    public boolean isExecutionUser(String subject) {
+        return engines != null && engines.isExecutionUser(subject);
+    }
 
     @Autowired
     private AppAccess access;
@@ -72,6 +81,15 @@ public class HandlerRegistry {
                     workflowProvider.start(flow.executionTarget(), event, parseArgs(route)),
                     workflowProvider instanceof ScopedHandlerAdapter scoped ? scoped : null));
         }
+        if (engines != null) {
+            for (var engine : engines.all()) {
+                if (!engine.capabilities().contains(WorkflowEngine.Capability.START)) continue;
+                for (var descriptor : engine.handlers()) {
+                    var flow = descriptor.forEngine(engine.connectionId());
+                    adapters.put(flow, new Adapter((event, route) -> EventResult.EXECUTE_FAILED, engine));
+                }
+            }
+        }
         adapters.keySet().removeIf(h -> h.getName() == null || h.getName().isBlank());
         return new Catalog(adapters);
     }
@@ -97,6 +115,8 @@ public class HandlerRegistry {
                 }
             }
             for (var h : entries) {
+                // An unqualified legacy grant must never select a new connection.
+                if (h.requiresScopedDispatch()) continue;
                 for (String alias : List.of(h.getName(), h.executionTarget())) {
                     var previous = refs.putIfAbsent(alias, h);
                     if (previous != null && previous != h) {
@@ -107,6 +127,10 @@ public class HandlerRegistry {
                 }
             }
             for (var h : entries) {
+                if (h.requiresScopedDispatch()) {
+                    h.aliases(List.of());
+                    continue;
+                }
                 h.aliases(Stream.of(h.getQualifiedName(), h.getName(), h.executionTarget())
                         .distinct().filter(key -> !ambiguous.contains(key)).toList());
             }
@@ -148,6 +172,10 @@ public class HandlerRegistry {
             var adapter = adapters.get(h).scoped();
             if (adapter == null || !h.matchesSnapshot(config))
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Incompatible handler contract or adapter");
+            if (adapter instanceof WorkflowEngine engine && config != null
+                    && config.containsKey("workflowRevision")
+                    && !engine.capabilities().contains(WorkflowEngine.Capability.REVISION_GUARD))
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Engine cannot verify the pinned revision");
             return adapter.prepare(h, config);
         }
 
@@ -176,7 +204,7 @@ public class HandlerRegistry {
         }
         if (catalog.grant(access.handlerScope(route.getAppId()), descriptor) == null) AppAccess.deny();
         var config = parseArgs(route);
-        if (descriptor.getOutputSchemas() != null || config.containsKey("outputSchemas"))
+        if (descriptor.requiresScopedDispatch() || descriptor.getOutputSchemas() != null || config.containsKey("outputSchemas"))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Use a scoped request for typed outputs");
         Object input = event.getData() == null ? new JSONObject() : event.getData();
         for (Object schema : new Object[]{descriptor.getInputSchema(), config.get("inputSchema")}) {

@@ -5,11 +5,15 @@ import http.client
 import http.server
 import json
 import os
-from pathlib import Path
 import secrets
 import threading
 import time
+import urllib.error
+import urllib.parse
 import urllib.request
+import uuid
+from pathlib import Path
+
 from playwright.sync_api import expect, sync_playwright
 from service_fixture import ROOT, ServiceFixture, free_port
 
@@ -20,7 +24,27 @@ def main():
         raise RuntimeError("Set NODE_RED_SCRIPT to an installed Node-RED red.js")
     port = free_port()
     ingress = secrets.token_urlsafe(24)
+    connections = []
+    ports = {port}
+    for name in ("north", "south"):
+        candidate = free_port()
+        while candidate in ports:
+            candidate = free_port()
+        ports.add(candidate)
+        connections.append(
+            {
+                "type": "nodered",
+                "id": name,
+                "engineUser": name,
+                "token": secrets.token_urlsafe(24),
+                "startUrl": f"http://127.0.0.1:{candidate}/panelion/execute",
+                "handlers": {"calculate": str(uuid.uuid4())},
+            }
+        )
     env = {
+        "SPRING_APPLICATION_JSON": json.dumps(
+            {"kanban": {"workflow": {"connections": connections}}}
+        ),
         "KANBAN_ACCESS_MODE": "controlled",
         "KANBAN_WORKFLOW_TYPE": "nodered",
         "KANBAN_WORKFLOW_START_URL": f"http://127.0.0.1:{port}/panelion/execute",
@@ -73,40 +97,47 @@ def main():
         for flow in flows:
             if flow.get("z") == "double":
                 flow.update(x={"event": 180, "calculate": 420, "reply": 660}[flow["id"]], y=180)
-        (runtime / "flows.json").write_text(json.dumps(flows))
-        (runtime / "flows_cred.json").write_text(
-            json.dumps({"conn": {"token": executor, "ingress": ingress}})
-        )
-        settings = {
-            "uiPort": port,
-            "uiHost": "127.0.0.1",
-            "httpAdminRoot": "/red",
-            "httpNodeRoot": "/",
-            "userDir": str(runtime),
-            "flowFile": "flows.json",
-            "nodesDir": str(ROOT / "integrations/node-red"),
-            "credentialSecret": False,
-            "editorTheme": {"tours": False},
-            "logging": {"console": {"level": "info"}},
-        }
-        (runtime / "settings.js").write_text("module.exports=" + json.dumps(settings) + ";")
-        process = service.start_process(
-            [
-                os.environ.get("NODE_BIN", "node"),
-                script,
-                "--settings",
-                str(runtime / "settings.js"),
-            ],
-            "node-red",
-        )
-        for _ in range(120):
-            if process.poll() is not None:
-                raise RuntimeError("Node-RED exited")
-            if "Started flows" in (service.directory / "node-red.log").read_text(errors="replace"):
-                break
-            time.sleep(0.25)
-        else:
-            raise TimeoutError("Node-RED startup timed out")
+
+        def start_runtime(runtime, port, ingress, executor, flows):
+            (runtime / "flows.json").write_text(json.dumps(flows))
+            (runtime / "flows_cred.json").write_text(
+                json.dumps({"conn": {"token": executor, "ingress": ingress}})
+            )
+            settings = {
+                "uiPort": port,
+                "uiHost": "127.0.0.1",
+                "httpAdminRoot": "/red",
+                "httpNodeRoot": "/",
+                "userDir": str(runtime),
+                "flowFile": "flows.json",
+                "nodesDir": str(ROOT / "integrations/node-red"),
+                "credentialSecret": False,
+                "editorTheme": {"tours": False},
+                "logging": {"console": {"level": "info"}},
+            }
+            (runtime / "settings.js").write_text("module.exports=" + json.dumps(settings) + ";")
+            process = service.start_process(
+                [
+                    os.environ.get("NODE_BIN", "node"),
+                    script,
+                    "--settings",
+                    str(runtime / "settings.js"),
+                ],
+                runtime.name,
+            )
+            for _ in range(120):
+                if process.poll() is not None:
+                    raise RuntimeError("Node-RED exited")
+                if "Started flows" in (service.directory / (runtime.name + ".log")).read_text(
+                    errors="replace"
+                ):
+                    break
+                time.sleep(0.25)
+            else:
+                raise TimeoutError("Node-RED startup timed out")
+            return process
+
+        start_runtime(runtime, port, ingress, executor, flows)
         boundary = "panelion-" + secrets.token_hex(8)
         body = (
             f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="probe.js"\r\nContent-Type: application/javascript\r\n\r\n'.encode()
@@ -420,17 +451,23 @@ def main():
                         flush=True,
                     )
 
-                    def deploy(nodes):
+                    def admin_flows(change=None):
                         request = urllib.request.Request(
                             f"http://127.0.0.1:{port}/red/flows",
-                            data=json.dumps(nodes).encode(),
-                            method="POST",
-                            headers={"Content-Type": "application/json"},
+                            data=None if change is None else json.dumps(change).encode(),
+                            headers={
+                                "Content-Type": "application/json",
+                                "Node-RED-API-Version": "v2",
+                            },
                         )
                         with urllib.request.urlopen(request, timeout=30) as response:
-                            assert response.status == 204
+                            assert response.status == 200
+                            return json.load(response)
 
-                    def manifest(target="double"):
+                    def deploy(nodes):
+                        return admin_flows({"rev": admin_flows()["rev"], "flows": nodes})["rev"]
+
+                    def manifest(target="double", port=port, ingress=ingress):
                         request = urllib.request.Request(
                             f"http://127.0.0.1:{port}/panelion/execute/manifest?handler={target}",
                             headers={"Authorization": "Bearer " + ingress},
@@ -479,24 +516,35 @@ def main():
                         },
                     }
 
-                    def pin(target="double"):
-                        contract["workflowRevision"] = manifest(target)
-                        call(
+                    def bind(handler, widget_id, binding_id, revision):
+                        return call(
                             "/app/event",
                             "POST",
                             {
-                                "id": binding["id"],
-                                "handler": handler_id,
+                                **({"id": binding_id} if binding_id else {}),
+                                "handler": handler,
                                 "eventName": "calculate",
                                 "enabled": True,
                                 "target": {
                                     "appId": app["id"],
                                     "pageId": page["id"],
-                                    "widgetId": placed["id"],
+                                    "widgetId": widget_id,
                                 },
-                                "data": contract,
+                                "data": {
+                                    **contract,
+                                    "inputs": {"quantity": widget_id},
+                                    "outputs": {"calculated": widget_id},
+                                    "workflowRevision": revision,
+                                },
                             },
                         )
+
+                    def pin(target="double"):
+                        contract["workflowRevision"] = manifest(target)
+                        bind(handler_id, placed["id"], binding["id"], contract["workflowRevision"])
+                        return publish()
+
+                    def publish():
                         call("/app/publishApp", "POST", {"id": app["id"]})
                         status, sub = service.call(
                             "/api/v2/workflow/subscriptions",
@@ -507,13 +555,13 @@ def main():
                         assert status == 200, (status, sub)
                         return sub
 
-                    def execute(sub, key, quantity=7):
+                    def execute(sub, key, quantity=7, binding_id=binding["id"]):
                         return service.call(
                             "/api/v2/workflow/requests",
                             "POST",
                             {
                                 "subscriptionId": sub["id"],
-                                "bindingId": binding["id"],
+                                "bindingId": binding_id,
                                 "clientRequestId": key,
                                 "data": {"quantity": quantity},
                             },
@@ -547,7 +595,17 @@ def main():
                     next(row for row in exported_nodes if row["id"] == "calculate")["func"] = (
                         "msg.payload={value:Number(msg.payload.quantity)*3}; return msg;"
                     )
-                    deploy(exported_nodes)
+                    # Two editors read the same revision. The second cannot put the old code back.
+                    stale = admin_flows()
+                    current = deploy(exported_nodes)
+                    assert current != stale["rev"]
+                    try:
+                        admin_flows(stale)
+                    except urllib.error.HTTPError as error:
+                        assert error.code == 409
+                    else:
+                        raise AssertionError("A stale flow deployment overwrote a newer revision")
+                    assert admin_flows()["rev"] == current
                     assert manifest() != previous
                     assert execute(sub, "drift")[0] == 409
                     sub = pin()
@@ -555,7 +613,7 @@ def main():
                     assert status == 202, (status, receipt)
                     result(sub, receipt, 21)
                     print(
-                        "PASS: real deployment digest, invalid input, code drift rejection and explicit re-pin/publish recovery",
+                        "PASS: stale deployment rejected, invalid input, drift rejection and re-pin/publish recovery",
                         flush=True,
                     )
 
@@ -593,6 +651,99 @@ def main():
                         result(sub, receipt, expected)
                     print(
                         "PASS: same-tab Event UUIDs, independent grants and shared Reply",
+                        flush=True,
+                    )
+                    # Separate deployments with the same local name and independent credentials.
+                    engine_ids = [c["handlers"]["calculate"] for c in connections]
+                    grants = "/api/v1/access/apps/" + app["id"] + "/handler-grants"
+                    call(grants, "PUT", ["calculate"])
+                    assert not catalog(app)
+                    call(grants, "PUT", engine_ids)
+                    choices = call("/api/v1/access/apps/" + app["id"] + "/handlers")
+                    assert {h["qualifiedName"] for h in choices} == {
+                        "north.calculate",
+                        "south.calculate",
+                    }
+                    assert all(c["token"] not in json.dumps(choices) for c in connections)
+                    second = call(
+                        "/widgets",
+                        "POST",
+                        {
+                            "widgetId": widget["id"],
+                            "widgetName": "Probe_1",
+                            "panelId": panel["id"],
+                            "index": 1,
+                            "data": {"listenEvent": "calculated"},
+                        },
+                    )
+                    instances = {}
+                    bindings = {}
+                    for connection, expression, source in zip(
+                        connections, ["*3", "+1"], [placed, second], strict=True
+                    ):
+                        name = connection["id"]
+                        handler_id = connection["handlers"]["calculate"]
+                        call(
+                            "/auth/register",
+                            "POST",
+                            {"userName": name, "passWord": service.password},
+                        )
+                        key = service.login(name)["access_token"]
+                        assert service.call("/api/v2/workflow/targets", token=key)[0] == 403
+                        directory = service.directory / name
+                        directory.mkdir()
+                        nodes = json.loads(json.dumps(flows))
+                        next(n for n in nodes if n["id"] == "event")["handlerId"] = handler_id
+                        next(n for n in nodes if n["id"] == "calculate")["func"] = (
+                            "msg.payload={value:msg.payload.quantity"
+                            + expression
+                            + "}; return msg;"
+                        )
+                        listen_port = urllib.parse.urlsplit(connection["startUrl"]).port
+                        instances[name] = start_runtime(
+                            directory, listen_port, connection["token"], key, nodes
+                        )
+                        revision = manifest(handler_id, listen_port, connection["token"])
+                        bindings[name] = bind(
+                            handler_id,
+                            source["id"],
+                            binding["id"] if source == placed else None,
+                            revision,
+                        )["id"]
+
+                    sub = publish()
+                    assert bindings["north"] != bindings["south"]
+                    replies = {}
+                    for name, expected in [("north", 21), ("south", 8)]:
+                        status, receipt = execute(sub, name, binding_id=bindings[name])
+                        assert status == 202 and receipt["state"] == "accepted", (status, receipt)
+                        result(sub, receipt, expected)
+                        url = (
+                            "/api/v2/workflow/executions/"
+                            + receipt["executionId"]
+                            + "?subscription-id="
+                        )
+                        status, state = service.call(url + sub["id"], token=alice)
+                        assert (
+                            status == 200
+                            and state["outcome"] == "COMPLETED"
+                            and state["sequence"] == 1
+                        )
+                        assert service.call(url + "wrong", token=alice)[0] == 403
+                        assert service.call(url + sub["id"], token=designer)[0] == 403
+                        replies[name] = receipt
+                    instances["north"].terminate()
+                    instances["north"].wait(timeout=15)
+                    assert execute(sub, "offline")[0] == 503
+                    assert execute(sub, "north")[1] == replies["north"]
+                    call(grants, "PUT", [engine_ids[1]])
+                    assert execute(sub, "revoked")[0] == 403
+                    assert execute(sub, "north")[0] == 403
+                    status, receipt = execute(sub, "unaffected", binding_id=bindings["south"])
+                    assert status == 202, (status, receipt)
+                    result(sub, receipt, 8)
+                    print(
+                        "PASS: two independent runtimes, scoped status, isolated grants and outage",
                         flush=True,
                     )
                 finally:

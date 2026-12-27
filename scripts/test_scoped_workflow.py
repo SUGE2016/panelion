@@ -10,6 +10,7 @@ from service_fixture import ServiceFixture, free_port
 
 def main():
     captured = []
+    acknowledgement = [202, b""]
     tab = {"id": "double", "type": "tab", "label": "Double"}
     handler_id = "bd8ededa-312b-48d3-9895-bbf526096220"
     tab["info"] = json.dumps({"kanban": {"namespace": "math", "handlerId": handler_id}})
@@ -60,8 +61,9 @@ def main():
             assert self.headers.get("Authorization") == "Bearer test-engine-ingress"
             captured.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
             pause_first("dispatch")
-            self.send_response(202)
+            self.send_response(acknowledgement[0])
             self.end_headers()
+            self.wfile.write(acknowledgement[1])
 
         def log_message(self, *_args):
             pass
@@ -576,6 +578,11 @@ def main():
             # Database restart preserves results and subscriptions without replaying engine starts.
             service.restart()
             assert len(history(alice, a, first["executionId"])) == 1
+            restored = call(
+                base + "/executions/" + first["executionId"] + "?subscription-id=" + a["id"],
+                token=alice,
+            )
+            assert restored["outcome"] == "COMPLETED" and restored["sequence"] == 1
             assert len(captured) == 3
 
             # Exercise both HTTP calls. An in-flight duplicate must reuse the same execution,
@@ -606,7 +613,36 @@ def main():
                 "PASS: slow manifest and dispatch isolated, concurrent duplicates dispatched once",
                 flush=True,
             )
+            # The engine may have acted even when the response is incomplete or unverifiable.
+            for code, payload in [
+                (200, b"OK"),
+                (202, b'{"accepted":false}'),
+                (202, b"x" * 4097),
+                (503, b""),
+            ]:
+                acknowledgement[:] = [code, payload]
+                before = len(captured)
+                key = "uncertain-" + str(before)
+                receipt = start(alice, a, request=key)
+                assert receipt["state"] == "unknown"
+                assert start(alice, a, request=key) == receipt and len(captured) == before + 1
+                status_url = (
+                    base + "/executions/" + receipt["executionId"] + "?subscription-id=" + a["id"]
+                )
+                state = call(status_url, token=alice)
+                assert state["dispatch"] == "unknown" and state["outcome"] == "PENDING"
+                assert "callbackKey" not in state
+            # A late, verified callback settles the outcome without changing the transport history.
+            assert callback(before, value={"value": 14})[0] == 200
+            state = call(status_url, token=alice)
+            assert state["dispatch"] == "unknown" and state["outcome"] == "COMPLETED"
+            assert state["sequence"] == 1 and len(captured) == before + 1
+            print(
+                "PASS: uncertain acknowledgements, deduplication, late results and status after restart",
+                flush=True,
+            )
             call("/api/access/apps/" + apps[0]["id"] + "/grants/alice", "PUT", [])
+            call(status_url, token=alice, status=403)
             history(alice, a, first["executionId"], 403)
             assert callback(1)[0] == 403
             call("/auth/logout", "POST", token=bob)
