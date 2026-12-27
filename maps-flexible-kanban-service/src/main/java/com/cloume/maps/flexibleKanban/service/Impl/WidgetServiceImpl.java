@@ -123,6 +123,8 @@ public class WidgetServiceImpl implements IWidgetService {
         }
         try {
             return handlerRegistry.execute(eventVo, pageRoute);
+        } catch (org.springframework.web.server.ResponseStatusException e) {
+            throw e;
         } catch (Exception e) {
             log.warn("commitEvent failed", e);
             return EventResult.EXECUTE_FAILED;

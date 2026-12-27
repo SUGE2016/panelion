@@ -3,10 +3,15 @@ package com.cloume.maps.flexibleKanban.service.Impl;
 import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
+import com.cloume.maps.flexibleKanban.handler.HandlerDescriptor;
 import com.cloume.maps.flexibleKanban.handler.WidgetPorts;
 import com.cloume.maps.flexibleKanban.model.PanelWidgetRelation;
 import com.cloume.maps.flexibleKanban.model.Widget;
 import com.cloume.maps.flexibleKanban.security.access.AppAccess;
+import com.cloume.maps.flexibleKanban.workflow.routing.WorkflowSchema;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -55,6 +60,48 @@ final class LocalInputs {
                     throw invalid(target, "操作信号禁止回放");
             }
         }
+    }
+
+    // Only catalog contracts opt into strict port mapping. Existing binding-only schemas stay
+    // valid.
+    String snapshot(HandlerDescriptor handler, JSONObject config) {
+        if (config == null) config = new JSONObject();
+        JSONObject input = handler.getInputSchema();
+        if (input != null) {
+            merge(config, "inputSchema", input);
+            if (config.containsKey("inputs") && !(config.get("inputs") instanceof JSONObject))
+                throw invalidContract("inputs");
+            var sources = config.getJSONObject("inputs");
+            if (sources == null) sources = new JSONObject();
+            if (!handler.getInputs().containsAll(sources.keySet())
+                    || input.get("required") instanceof List<?> keys
+                            && !sources.keySet().containsAll(keys)
+                    || !instances.keySet().containsAll(sources.values()))
+                throw invalidContract("inputs");
+        }
+        var outputs = handler.getOutputSchemas();
+        if (outputs != null) {
+            merge(config, "outputSchemas", outputs);
+            if (!(config.get("outputs") instanceof JSONObject targets)
+                    || !targets.keySet().equals(outputs.keySet())) throw invalidContract("outputs");
+            for (String key : targets.keySet()) {
+                var target = instances.get(targets.get(key));
+                if (target == null || !declares(target, "listens", key)) throw invalidContract(key);
+            }
+        }
+        config.put("handlerContract", handler.contractIdentity());
+        WorkflowSchema.contract(config);
+        return config.toJSONString();
+    }
+
+    private static void merge(JSONObject config, String key, JSONObject schema) {
+        if (config.containsKey(key) && !schema.equals(config.get(key))) throw invalidContract(key);
+        config.put(key, schema);
+    }
+
+    private static ResponseStatusException invalidContract(String key) {
+        return new ResponseStatusException(
+                HttpStatus.UNPROCESSABLE_ENTITY, "Invalid handler binding: " + key);
     }
 
     private boolean declares(PanelWidgetRelation row, String key, String name) {
