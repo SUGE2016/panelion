@@ -16,6 +16,7 @@ import jakarta.persistence.Id;
  * @date 2022/6/8-16:33
  */
 @Data
+@lombok.EqualsAndHashCode(callSuper = false)
 public class PanelForPageView extends BaseResource {
 
 
