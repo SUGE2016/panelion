@@ -9,6 +9,7 @@ module.exports = function deployment(RED) {
     const row = { ...node };
     for (const key of ["x", "y", "w", "h", "info", "credentials"]) delete row[key];
     if (row.type === "panelion-event") {
+      if (row.handlerId === "") delete row.handlerId; // Re-saving a legacy Event adds the editor default.
       for (const key of Object.keys(row)) if (key.startsWith("source")) delete row[key];
     }
     rows.push(row);

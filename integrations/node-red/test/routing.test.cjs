@@ -145,9 +145,16 @@ test('editor scripts parse and credentials are absent from exported property def
   const html=fs.readFileSync(require('node:path').join(__dirname,'../panelion.html'),'utf8');
   const definitions=new Map();
   const window={}; window.parent=window;
+  const context=vm.createContext({RED:{nodes:{registerType:(name,definition)=>definitions.set(name,definition)}},window,crypto:global.crypto});
   for(const match of html.matchAll(/<script type="text\/javascript">([\s\S]*?)<\/script>/g)) {
-    new vm.Script(match[1]).runInNewContext({RED:{nodes:{registerType:(name,definition)=>definitions.set(name,definition)}},Map,window});
+    new vm.Script(match[1]).runInContext(context);
   }
+  const event = definitions.get('panelion-event');
+  const first = {}, second = {}, imported = {x:100, handlerId:''};
+  for (const node of [first, second, imported]) event.onadd.call(node);
+  assert.ok(first.handlerId && event.defaults.handlerId.validate(first.handlerId));
+  assert.notEqual(first.handlerId, second.handlerId);
+  assert.equal(imported.handlerId, '');
   for(const definition of definitions.values()) {
     for(const key of Object.keys(definition.defaults||{})) assert.equal(/password|token|ingress/i.test(key),false);
   }
@@ -157,6 +164,7 @@ test('deployment digest detects code, wiring, config and subflow drift but ignor
   const digest = require('../deployment.js');
   const f=fixture();
   const first=digest(f.RED);
+  f.configs.get('event').handlerId='';
   f.configs.get('event').x=500;
   f.configs.get('event').sourceRevision='2';
   f.configs.get('conn').credentials.token='rotated';
@@ -181,4 +189,60 @@ test('authenticated manifest and execution drift guard reject changes before emi
   assert.equal(f.start({executionId:'exec-b',workflowRevision:revision}).status,409);
   assert.equal(f.sent.length,1);
   assert.equal(f.start({executionId:'exec-c',workflowRevision:require('../deployment.js')(f.RED)}).status,202);
+});
+
+const firstId = '11111111-1111-4111-8111-111111111111';
+const secondId = '22222222-2222-4222-8222-222222222222';
+
+test('events on one tab dispatch independently, including a legacy entry', () => {
+  const f = fixture();
+  const seen = [];
+  function add(id, handlerId) {
+    const node = f.create('panelion-event', { id, handlerId, z: 'flow-a', connection: 'conn' });
+    node.send = msg => seen.push([id, msg._panelion.executionId]);
+    return node;
+  }
+  const first = add('one', firstId);
+  add('two', secondId);
+  assert.equal(f.start().status, 202);
+  assert.equal(f.start({ handler: firstId, executionId: 'one' }).status, 202);
+  assert.equal(f.start({ handler: secondId, executionId: 'one' }).status, 409);
+  first.emit('close');
+  assert.equal(f.start({ handler: firstId }).status, 404);
+  assert.equal(f.start({ handler: secondId, executionId: 'two' }).status, 202);
+  assert.equal(f.start().status, 202);
+  assert.equal(f.sent.length, 1);
+  assert.deepEqual(seen, [['one', 'one'], ['two', 'two']]);
+});
+
+test('explicit events reject duplicate UUIDs and never fall back to the tab', () => {
+  const f = fixture({handlerId:firstId});
+  assert.equal(f.start().status, 404);
+  const other = f.create('panelion-event', {id:'duplicate', handlerId:firstId, z:'other', connection:'conn'});
+  assert.equal(f.start({handler:firstId}).status, 404);
+  assert.equal(f.sent.length, 0);
+  other.emit('close');
+  let manifest;
+  f.manifest({query:{handler:firstId},get:()=> 'Bearer ingress-secret'},
+    {set(){return this;},json(v){manifest=v;}});
+  assert.equal(manifest.handler, firstId);
+  assert.equal(f.start({handler:firstId,workflowRevision:manifest.revision}).status, 202);
+});
+
+test('closing a sibling leaves the correct reply context on the same tab', async () => {
+  const f = fixture({handlerId:firstId});
+  const sibling = f.create('panelion-event', {id:'two', handlerId:secondId, z:'flow-a', connection:'conn'});
+  f.start({handler:firstId});
+  f.start({handler:secondId,executionId:'exec-b'});
+  sibling.emit('close');
+  const reply = f.create('panelion-reply', {id:'reply', z:'flow-a', output:'calculated'});
+  const run = msg => new Promise(resolve => reply.emit('input', msg, null, resolve));
+  const previous = global.fetch;
+  global.fetch = async () => new Response('{}');
+  try {
+    assert.match((await run(f.sent[1])).message, /unavailable/);
+    const crossed = { ...f.sent[1]._panelion, executionId:'exec-a' };
+    assert.match((await run({...f.sent[0], _panelion:crossed})).message, /unavailable/);
+    assert.equal(await run(f.sent[0]), undefined);
+  } finally { global.fetch = previous; }
 });

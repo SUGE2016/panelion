@@ -20,6 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -65,14 +66,17 @@ public class NodeRedWorkflowProvider extends AbstractWorkflowProvider implements
     @Override
     public List<JSONObject> listHandlers() {
         List<JSONObject> out = new ArrayList<JSONObject>();
-        for (JSONObject tab : listTabs()) {
+        for (JSONObject node : listEntries()) {
+            boolean event = "panelion-event".equals(node.getString("type"));
+            String target = node.getString(event ? "handlerId" : "id");
             JSONObject handler = new JSONObject();
-            handler.put("name", tab.getString("id"));
-            String title = tab.getString("label");
-            handler.put("title", title == null || title.isEmpty() ? tab.getString("id") : title);
-            copyPorts(tab, handler);
-            copyPorts(portsFromInfo(tab.getString("info")), handler);
-            copyPorts(portsFromEnv(tab.getJSONArray("env")), handler);
+            handler.put("name", target);
+            String title = node.getString(event ? "name" : "label");
+            handler.put("title", title == null || title.isEmpty() ? target : title);
+            copyPorts(node, handler);
+            copyPorts(portsFromInfo(node.getString("info")), handler);
+            copyPorts(portsFromEnv(node.getJSONArray("env")), handler);
+            if (event) handler.put("handlerId", target);
             out.add(handler);
         }
         return out;
@@ -180,12 +184,19 @@ public class NodeRedWorkflowProvider extends AbstractWorkflowProvider implements
         }
     }
 
-    private List<JSONObject> listTabs() {
+    private List<JSONObject> listEntries() {
         if (trimToNull(baseUrl) == null) {
             return new ArrayList<JSONObject>();
         }
-        List<JSONObject> tabs = new ArrayList<JSONObject>();
-        for (JSONObject node : objectsOf(rowsOf(getJson(trimSlash(baseUrl) + "/flows", token), "flows"))) {
+        var nodes = objectsOf(rowsOf(getJson(trimSlash(baseUrl) + "/flows", token), "flows"));
+        Map<String, List<JSONObject>> events = new HashMap<>();
+        for (var node : nodes) {
+            if ("panelion-event".equals(node.getString("type"))) {
+                events.computeIfAbsent(node.getString("z"), key -> new ArrayList<>()).add(node);
+            }
+        }
+        List<JSONObject> entries = new ArrayList<>();
+        for (JSONObject node : nodes) {
             if (!"tab".equals(node.getString("type"))) {
                 continue;
             }
@@ -195,8 +206,18 @@ public class NodeRedWorkflowProvider extends AbstractWorkflowProvider implements
             if (node.getString("id") == null || node.getString("id").isEmpty()) {
                 continue;
             }
-            tabs.add(node);
+            // Preserve metadata-only tabs and the tab target of an existing unkeyed Event.
+            var children = events.get(node.getString("id"));
+            if (children == null) {
+                entries.add(node);
+                continue;
+            }
+            for (var event : children) {
+                if (Boolean.TRUE.equals(event.getBoolean("d"))) continue;
+                String id = event.getString("handlerId");
+                entries.add(id == null || id.isEmpty() ? node : event);
+            }
         }
-        return tabs;
+        return entries;
     }
 }

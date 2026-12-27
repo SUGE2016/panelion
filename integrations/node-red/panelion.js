@@ -85,26 +85,38 @@ module.exports = function (RED) {
     } catch(error) { return editorError(res,error); }
   });
 
+  // A duplicate must never select a winner by deployment order.
+  function resolveEntry(handler) {
+    const matches = entries.get(handler);
+    return matches?.size === 1 ? matches.values().next().value : undefined;
+  }
+
   function Event(config) {
     RED.nodes.createNode(this, config);
     const connection = RED.nodes.getNode(config.connection);
-    if (!connection || entries.has(this.z)) {
-      this.status({ fill: "red", shape: "ring", text: "Missing connection or duplicate entry" });
+    const handler = config.handlerId || this.z;
+    if (!connection || (config.handlerId && !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(handler))) {
+      this.status({ fill: "red", shape: "ring", text: "Missing connection or invalid handler UUID" });
       return;
     }
     if (config.sourceRestricted && [config.sourceApp,config.sourcePage,config.sourceBinding,config.sourceRevision].some(value=>!value)) {
       this.status({fill:"red",shape:"ring",text:"Select a published binding"}); return;
     }
-    entries.set(this.z, { node: this, connection, restricted:!!config.sourceRestricted, source: {appId:config.sourceApp, pageId:config.sourcePage, bindingId:config.sourceBinding, revision:config.sourceRevision} });
+    const matches = entries.get(handler) || new Set();
+    const entry = { node: this, connection, restricted:!!config.sourceRestricted, source: {appId:config.sourceApp, pageId:config.sourcePage, bindingId:config.sourceBinding, revision:config.sourceRevision} };
+    matches.add(entry);
+    entries.set(handler, matches);
+    if (matches.size > 1) this.status({fill:"red",shape:"ring",text:"Duplicate handler"});
     this.on("close", () => {
-      entries.delete(this.z);
-      for (const [id, entry] of executions) if (entry.flowId === this.z) executions.delete(id);
+      matches.delete(entry);
+      if (!matches.size) entries.delete(handler);
+      for (const [id, execution] of executions) if (execution.entry === entry) executions.delete(id);
     });
   }
   RED.nodes.registerType("panelion-event", Event);
 
   RED.httpNode.get("/panelion/execute/manifest", (req, res) => {
-    const entry = entries.get(req.query.handler);
+    const entry = resolveEntry(req.query.handler);
     if (!entry) return res.status(404).json({error:"Flow unavailable"});
     const expected = Buffer.from("Bearer " + (entry.connection.credentials.ingress || ""));
     const provided = Buffer.from(req.get("Authorization") || "");
@@ -133,7 +145,7 @@ module.exports = function (RED) {
         return res.status(400).json({ error: "Invalid JSON" });
       }
     }
-    const entry = body && entries.get(body.handler);
+    const entry = body && resolveEntry(body.handler);
     if (!entry) return res.status(404).json({ error: "Flow unavailable" });
     const secret = entry.connection.credentials.ingress;
     const expected = Buffer.from("Bearer " + (secret || ""));
@@ -157,16 +169,18 @@ module.exports = function (RED) {
       return res.status(409).json({error:"Workflow deployment changed"});
     }
     const existing = executions.get(body.executionId);
-    if (existing) return res.status(existing.flowId === body.handler ? 202 : 409).json({ accepted: true });
+    if (existing) return res.status(existing.entry === entry ? 202 : 409).json({ accepted: true });
     if (executions.size >= 10000) return res.status(429).json({ error: "Execution capacity reached" });
     const expires = Date.parse(body.deadline);
     if (!Number.isFinite(expires) || expires <= Date.now() || expires > Date.now() + 3600000) {
       return res.status(400).json({ error: "Invalid deadline" });
     }
-    executions.set(body.executionId, { key: body.callbackKey, connection: entry.connection, flowId: body.handler,
+    executions.set(body.executionId, { key: body.callbackKey, entry, handler: body.handler,
       outputs: body.outputs, expires, sequence: 0, completed: false });
     // Secrets remain in the runtime registry, never on msg or in exported flow JSON.
-    entry.node.send({ payload: body.data, _panelion: { executionId: body.executionId, requestId: body.requestId } });
+    const context = { executionId: body.executionId, requestId: body.requestId };
+    if (body.handler !== entry.node.z) context.handler = body.handler;
+    entry.node.send({ payload: body.data, _panelion: context });
     return res.status(202).json({ accepted: true });
   });
 
@@ -177,7 +191,8 @@ module.exports = function (RED) {
       try {
         const id = msg._panelion && msg._panelion.executionId;
         const execution = executions.get(id);
-        if (!execution || execution.flowId !== node.z || execution.expires <= Date.now() || execution.completed) {
+        if (!execution || execution.entry.node.z !== node.z ||
+            execution.handler !== (msg._panelion.handler ?? node.z) || execution.expires <= Date.now() || execution.completed) {
           throw new Error("Execution unavailable");
         }
         if (!execution.outputs.includes(config.output)) throw new Error("Output not authorized");
@@ -186,9 +201,9 @@ module.exports = function (RED) {
         if (Buffer.byteLength(json) > 65536) throw new Error("Reply too large");
         const result = { id: crypto.randomUUID(), sequence: ++execution.sequence,
           kind: "COMPLETED", output: config.output, json };
-        const url = execution.connection.baseUrl + "/api/v2/workflow/executions/" + encodeURIComponent(id) + "/results";
+        const url = execution.entry.connection.baseUrl + "/api/v2/workflow/executions/" + encodeURIComponent(id) + "/results";
         const response = await fetch(url, { method: "POST", redirect: "error", signal: AbortSignal.timeout(10000),
-          headers: { "Content-Type": "application/json", Authorization: "Bearer " + execution.connection.credentials.token,
+          headers: { "Content-Type": "application/json", Authorization: "Bearer " + execution.entry.connection.credentials.token,
             "X-Panelion-Execution-Key": execution.key }, body: JSON.stringify(result) });
         if (!response.ok) throw new Error("Panelion reply rejected: " + response.status);
         await response.body.cancel();

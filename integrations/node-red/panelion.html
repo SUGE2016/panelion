@@ -6,9 +6,11 @@ RED.nodes.registerType('panelion-connection', {
 });
 RED.nodes.registerType('panelion-event', {
   category: 'Panelion', color: '#c7b8ef', defaults: {name: {value: ''}, connection: {value: '', type: 'panelion-connection', required: true},
+    handlerId: {value:'',validate:v=>!v || /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(v)},
     sourceRestricted: {value:false}, sourceApp: {value:''}, sourcePage: {value:''}, sourceRevision: {value:''},
     sourceBinding: {value:'',validate:function(v){return !this.sourceRestricted || !!v;}}, sourceLabel: {value:''}, sourceTargets: {value:''}},
   inputs: 0, outputs: 1, icon: 'bridge.svg', label: function () { return this.name || 'Panelion 事件'; },
+  onadd: function () { if (this.x == null && !this.handlerId) this.handlerId = PanelionPicker.uuid(); },
   oneditprepare: function () { PanelionPicker.open(this); },
   oneditcancel: function () { PanelionPicker.close(); },
   oneditsave: function () { PanelionPicker.close(); }
@@ -27,6 +29,7 @@ RED.nodes.registerType('panelion-reply', {
 </script>
 <script type="text/html" data-template-name="panelion-event">
 <div class="form-row"><label for="node-input-name">名称</label><input id="node-input-name"></div>
+<div class="form-row"><label for="node-input-handlerId">Handler ID</label><input id="node-input-handlerId" placeholder="留空沿用页签 ID" style="width:58%"> <button type="button" class="red-ui-button" id="panelion-new-id">生成</button></div>
 <div class="form-row"><label for="node-input-connection">连接</label><input id="node-input-connection"></div>
 <div class="form-row"><label for="node-input-sourceRestricted">限定来源</label><input type="checkbox" id="node-input-sourceRestricted" style="width:auto"><span> 仅接受选定发布绑定</span></div>
 <input type="hidden" id="node-input-sourceApp"><input type="hidden" id="node-input-sourcePage"><input type="hidden" id="node-input-sourceRevision"><input type="hidden" id="node-input-sourceBinding"><input type="hidden" id="node-input-sourceLabel"><input type="hidden" id="node-input-sourceTargets">
@@ -50,7 +53,7 @@ RED.nodes.registerType('panelion-reply', {
 <div id="panelion-reply-target" role="status" style="white-space:pre-line;font-size:13px;margin:16px 0"></div>
 <p>将 msg.payload 回复给本次请求。输出事件必须在 Panelion 发布绑定中声明；接收目标由服务端解析。</p>
 </script>
-<script type="text/html" data-help-name="panelion-event"><p>每个流程放置一个事件入口，使用流程 tab 的 ID 作为 Panelion 绑定的 handler。入口需要独立密钥，不能公开给普通浏览器。</p></script>
+<script type="text/html" data-help-name="panelion-event"><p>同一页签可放多个事件入口，各自使用独立的 Handler UUID。复制节点后请生成新 ID。已有入口留空沿用页签 ID。入口需要独立密钥，不能公开给普通浏览器。</p></script>
 <script type="text/html" data-help-name="panelion-reply"><p>返回一个 JSON 对象并结束本次执行。执行上下文不可跨流程使用。</p></script>
 
 <script type="text/javascript">
@@ -58,10 +61,24 @@ var PanelionPicker = (function () {
   const sessions = new Map();
   let generation = 0;
   function close() { generation++; $('#panelion-editor-password').val(''); }
+  function uuid() {
+    if (crypto.randomUUID) return crypto.randomUUID();
+    // Local HTTP editors may only expose getRandomValues.
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+      const n = crypto.getRandomValues(new Uint8Array(1))[0];
+      return (c === 'x' ? n & 15 : (n & 3) | 8).toString(16);
+    });
+  }
   function open(node) {
     const current = ++generation;
     const status = text => { if(current===generation) $('#panelion-editor-status').text(text); };
     const target = text => { if(current===generation) $('#panelion-editor-target').text(text); };
+    const handler = () => $('#node-input-handlerId').val() || node.z;
+    $('#panelion-new-id').on('click', () => $('#node-input-handlerId').val(uuid()).trigger('change'));
+    $('#node-input-handlerId').on('change.panelion', () => {
+      if ($('#node-input-sourceBinding').val()) invalidate();
+      clear('binding','请重新选择 Page');
+    });
     const connection = () => $('#node-input-connection').val();
     const selects = {app:$('#panelion-editor-app'),page:$('#panelion-editor-page'),binding:$('#panelion-editor-binding')};
     let app, page;
@@ -99,8 +116,8 @@ var PanelionPicker = (function () {
         selects[level].find('option[value="__more__"]').remove();
         for(const row of value.items) {
           rows[level].set(row.id,row);
-          const text=level==='binding'?row.widgetName+' / '+row.eventName+(row.handler===node.z?'':'（属于其他流程）'):row.name;
-          selects[level].append($('<option>').val(row.id).text(text).prop('disabled',level==='binding' && row.handler!==node.z));
+          const text=level==='binding'?row.widgetName+' / '+row.eventName+(row.handler===handler()?'':'（属于其他入口）'):row.name;
+          selects[level].append($('<option>').val(row.id).text(text).prop('disabled',level==='binding' && row.handler!==handler()));
         }
         cursors[level]=value.nextCursor;
         if(value.nextCursor) selects[level].append($('<option>').val('__more__').text('加载更多…'));
@@ -122,7 +139,7 @@ var PanelionPicker = (function () {
     selects.binding.on('change',function(){
       if(more('binding',this.value))return;
       const binding=rows.binding.get(this.value);invalidate();
-      if(!binding || binding.handler!==node.z)return;
+      if(!binding || binding.handler!==handler())return;
       $('#node-input-sourceApp').val(binding.appId);$('#node-input-sourcePage').val(binding.pageId);
       $('#node-input-sourceRevision').val(binding.revision);$('#node-input-sourceBinding').val(binding.id);
       const label=app.name+' / '+page.name+' / '+binding.widgetName+' · '+binding.eventName;
@@ -154,10 +171,14 @@ var PanelionPicker = (function () {
   }
   function reply(node) {
     function show() {
-      let entry;
-      RED.nodes.eachNode(candidate=>{if(candidate.type==='panelion-event'&&candidate.z===node.z)entry=candidate;});
+      const entries=[];
+      RED.nodes.eachNode(candidate=>{
+        if(candidate.type==='panelion-event' && candidate.z===node.z && !candidate.d && candidate.sourceRestricted && candidate.sourceBinding) entries.push(candidate);
+      });
       const element=$('#panelion-reply-target');
-      if(!entry || !entry.sourceRestricted || !entry.sourceBinding)return element.text('先在同一流程的事件节点选择发布绑定，即可显示回复目标。');
+      if(entries.length>1)return element.text('同页有多个限定来源的入口，回复目标由本次请求的发布绑定决定。');
+      const entry=entries[0];
+      if(!entry)return element.text('先在同一流程的事件节点选择发布绑定，即可显示回复目标。');
       let outputs=[];
       try { outputs=JSON.parse(entry.sourceTargets||'[]'); } catch(_) { /* Older flow metadata. */ }
       const selected=outputs.find(out=>out.name===$('#node-input-output').val());
@@ -166,7 +187,7 @@ var PanelionPicker = (function () {
     }
     $('#node-input-output').on('input.panelion',show);show();
   }
-  return {open,close,reply};
+  return {open,close,reply,uuid};
 })();
 </script>
 
