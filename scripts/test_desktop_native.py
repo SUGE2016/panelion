@@ -113,6 +113,7 @@ def main():
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--driver", type=Path, required=True)
     parser.add_argument("--artifacts", type=Path, required=True)
+    parser.add_argument("--backend", choices=("x11", "wayland"), default="x11")
     args = parser.parse_args()
     args.artifacts.mkdir(parents=True, exist_ok=True)
     checks = []
@@ -152,7 +153,7 @@ def main():
             XDG_CONFIG_HOME=str(profile / "config"),
             XDG_DATA_HOME=str(profile / "data"),
             XDG_CACHE_HOME=str(profile / "cache"),
-            GDK_BACKEND="x11",
+            GDK_BACKEND=args.backend,
             WEBKIT_DISABLE_COMPOSITING_MODE="1",
         )
         with (args.artifacts / "native-driver.log").open("w") as log:

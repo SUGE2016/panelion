@@ -350,6 +350,7 @@ fn attach_header_when_ready(app: &tauri::AppHandle) {
         let app = app.clone();
         move || {
             if let Some(window) = app.get_webview_window("board") {
+                #[cfg(target_os = "linux")]
                 if let Err(err) = attach_header(&window, "柔性看板", board_tools()) {
                     eprintln!("标题栏: {err}");
                 }
@@ -363,15 +364,6 @@ fn attach_header_when_ready(app: &tauri::AppHandle) {
         return;
     }
     let _ = app.run_on_main_thread(open_header);
-}
-
-#[cfg(not(target_os = "linux"))]
-fn attach_header(
-    _window: &tauri::WebviewWindow,
-    _title: &str,
-    _tools: &[(&str, &str, &str)],
-) -> Result<(), String> {
-    Ok(())
 }
 
 fn ensure_board_window(
