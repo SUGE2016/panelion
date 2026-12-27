@@ -44,6 +44,7 @@ public final class ReplyRouter {
         CONFLICT,
         INVALID_RESULT,
         CANCELLATION_UNSUPPORTED,
+        RESYNC_REQUIRED,
         NOT_FOUND
     }
 
@@ -273,7 +274,13 @@ public final class ReplyRouter {
                 tx -> {
                     RequestContext context = readable(tx, reader, subscriptionId);
                     if (live && tx.stopped()) throw new Rejected(Code.CONFLICT);
-                    return tx.after(after, limit).stream()
+                    // Include the cursor row in the same read. A restored database may no longer
+                    // contain the acknowledged result. Sequence numbers need not be consecutive.
+                    var rows = after == 0 ? tx.after(0, limit) : tx.after(after - 1, limit + 1);
+                    if (after > 0 && (rows.isEmpty() || rows.get(0).sequence() != after))
+                        throw new Rejected(Code.RESYNC_REQUIRED);
+                    return rows.stream()
+                            .skip(after == 0 ? 0 : 1)
                             .map(
                                     result -> {
                                         Frame frame = frame(context, result);

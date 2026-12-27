@@ -82,7 +82,7 @@ export function resetScopedWorkflows() {
 }
 if (typeof window !== "undefined") window.addEventListener("hashchange", resetScopedWorkflows);
 
-async function readStream(item, executionId, owner, controller, onResult) {
+async function readStream(item, executionId, owner, controller, onResult, minimum) {
   const response = await fetch(baseUrl() + "/api/v2/workflow/executions/" +
     encodeURIComponent(executionId) + "/stream?subscriptionId=" + encodeURIComponent(item.subscriptionId) + "&after=" + item.after, {
     headers: { Authorization: authorization(), Accept: "text/event-stream" }, signal: controller.signal,
@@ -90,6 +90,10 @@ async function readStream(item, executionId, owner, controller, onResult) {
   if (!response.ok || !response.body) {
     const error = new Error("结果订阅失败：" + response.status);
     error.status = response.status;
+    if (response.status === 409) {
+      const reason = await response.json().catch(() => null);
+      error.resync = reason && reason.errorCode === "RESYNC_REQUIRED";
+    }
     throw error;
   }
   const reader = response.body.getReader();
@@ -111,6 +115,7 @@ async function readStream(item, executionId, owner, controller, onResult) {
         const frame = JSON.parse(json);
         if (!matchesReply(frame, { ...item, executionId }, item.after)) continue;
         if (controller.signal.aborted || owner !== authorization()) return true;
+        if (frame.result.sequence < minimum) continue;
         if (onResult(frame) === false) return false;
         item.after = frame.result.sequence;
         if (frame.result.kind === "COMPLETED" || frame.result.kind === "FAILED") return true;
@@ -141,6 +146,8 @@ async function follow(item, onResult, start) {
     let executionId;
     let delay = 500;
     let misses = 0;
+    let resync = false;
+    let minimum = 0;
     while (!controller.signal.aborted && authorization() === owner) {
       try {
         if (!executionId) {
@@ -156,6 +163,14 @@ async function follow(item, onResult, start) {
           if (["rejected", "not_sent"].includes(receipt.dispatch) || !receipt.executionId) {
             throw new Error("流程未启动，请查看执行记录");
           }
+          if (resync) {
+            // A restored log may have gaps. Apply only its latest known state and later events.
+            if (!Number.isSafeInteger(receipt.sequence) || receipt.sequence < 0) {
+              throw new Error("无法确认流程回执序号");
+            }
+            minimum = receipt.sequence;
+            item.after = 0;
+          }
           executionId = receipt.executionId;
           item.deadline = Date.parse(receipt.deadline);
           if (!Number.isFinite(item.deadline) || item.deadline <= Date.now()) throw new Error("流程执行超时");
@@ -163,10 +178,15 @@ async function follow(item, onResult, start) {
           remember();
         }
         const before = item.after;
-        if (await readStream(item, executionId, owner, controller, onResult)) return;
+        if (await readStream(item, executionId, owner, controller, onResult, minimum)) return;
         if (item.after !== before) delay = 500;
       } catch (error) {
         if (controller.signal.aborted) break;
+        if (error.resync && !resync) {
+          resync = true;
+          executionId = null;
+          continue;
+        }
         // The first write may still be committing after its HTTP connection broke.
         const committing = !executionId && error.status === 404 && misses++ < 2;
         if (!committing && !transient(error)) throw error;
