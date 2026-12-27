@@ -174,6 +174,8 @@ class DatabaseUpgradeTest(unittest.TestCase):
         draft = self.panel(service, token, page_id, False)
         ids = [item["id"] for item in draft["components"]]
         self.assertEqual(count, len(set(ids)))
+        for resource_id in ids:
+            self.assertRegex(resource_id, r"^[0-9a-f]{32}$")
         self.assertEqual(count * 33 - 1, len(",".join(ids)))
         result = service.call("/app/publishApp", "POST", {"id": app_id}, token)[1]
         self.assertEqual(0, result["code"])

@@ -5,10 +5,6 @@ import com.alibaba.fastjson.JSONObject;
 import com.cloume.maps.flexibleKanban.model.BaseResource;
 import io.swagger.annotations.ApiModelProperty;
 import lombok.Data;
-import org.hibernate.annotations.GenericGenerator;
-
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.Id;
 
 /**
  * @author yjc
@@ -23,9 +19,6 @@ public class PanelForPageView extends BaseResource {
     /**
      * 唯一标识id
      */
-    @Id
-    @GeneratedValue(generator = "system-uuid")
-    @GenericGenerator(name = "system-uuid", strategy = "uuid")
     @ApiModelProperty(hidden = true)
     private String id;
 

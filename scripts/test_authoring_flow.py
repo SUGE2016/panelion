@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 from service_fixture import ROOT, ServiceFixture
@@ -149,6 +150,9 @@ def main():
                 "/widgets",
                 data={"widgetId": catalog["id"], "panelId": panel, "index": 0, "data": {}},
             )
+            ids = [group["id"], catalog["id"], app["id"], page["id"], panel, placed["id"]]
+            assert len(set(ids)) == len(ids)
+            assert all(re.fullmatch(r"[0-9a-f]{32}", value) for value in ids)
             call(
                 "PUT",
                 "/widgets",
