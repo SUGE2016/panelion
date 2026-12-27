@@ -195,6 +195,18 @@ def main(database_options=None):
                         "navcomponent": {},
                     },
                 )
+                if index == 0:
+                    sibling = call(
+                        "/pages",
+                        "POST",
+                        {
+                            "appId": app["id"],
+                            "name": "Sibling",
+                            "styles": {},
+                            "options": {},
+                            "navcomponent": {},
+                        },
+                    )
                 panels = call("/panels?type=0&view=list&idType=page&id=" + page["id"])
                 panel = next(
                     p for p in panels if p["parentCode"] is not None and "_back" not in p["code"]
@@ -315,7 +327,7 @@ def main(database_options=None):
             page_rows = call(
                 base + "/targets?appId=" + apps[0]["id"] + "&revision=" + version, token=alice
             )
-            assert [row["id"] for row in page_rows["items"]] == [pages[0]["id"]]
+            assert {row["id"] for row in page_rows["items"]} == {pages[0]["id"], sibling["id"]}
             selected = call(
                 base
                 + "/targets?appId="
@@ -359,6 +371,12 @@ def main(database_options=None):
             )
 
             a, other_tab, b = subscribe(alice), subscribe(alice), subscribe(bob, 1)
+            other_page = call(
+                base + "/subscriptions",
+                "POST",
+                {"appId": apps[0]["id"], "pageId": sibling["id"]},
+                alice,
+            )
             call(
                 base + "/subscriptions",
                 "POST",
@@ -396,6 +414,7 @@ def main(database_options=None):
             )
             assert not captured
             call("/api/access/apps/" + apps[0]["id"] + "/grants/alice", "PUT", ["read", "execute"])
+            start(alice, other_page, request="wrong-page", status=403)
             targets = base + "/targets?appId=" + apps[0]["id"] + "&pageId=" + pages[0]["id"]
             published = call(targets)
             start(alice, a, status=409)
@@ -606,8 +625,36 @@ def main(database_options=None):
                 assert frames[0]["target"]["pageId"] == pages[0]["id"]
                 assert frames[0]["subscriptionId"] == a["id"]
             assert len(history(alice, a, first["executionId"])) == 1
-            history(alice, other_tab, first["executionId"], 403)
-            history(bob, b, first["executionId"], 403)
+            # Replay the exact same execution across a sibling page, another tab and another user.
+            for subject, sub in ((alice, other_page), (alice, other_tab), (bob, b)):
+                history(subject, sub, first["executionId"], 403)
+                replay = urllib.request.Request(
+                    stream_request.full_url.replace(a["id"], sub["id"]),
+                    headers={
+                        "Authorization": "Bearer " + subject,
+                        "Last-Event-ID": "0",
+                        "Accept": "text/event-stream",
+                    },
+                )
+                try:
+                    with urllib.request.urlopen(replay, timeout=5):
+                        raise AssertionError("Wrong subscription accepted by SSE")
+                except urllib.error.HTTPError as error:
+                    assert error.code == 403 and json.load(error) == {"errorCode": "FORBIDDEN"}, (
+                        error.code
+                    )
+            stream_request.add_header("Last-Event-ID", "invalid")
+            try:
+                with urllib.request.urlopen(stream_request, timeout=5):
+                    raise AssertionError("Invalid SSE cursor accepted")
+            except urllib.error.HTTPError as error:
+                assert error.code == 400 and json.load(error) == {"errorCode": "INVALID_REQUEST"}, (
+                    error.code
+                )
+            stream_request.add_header("Last-Event-ID", "0")
+            with urllib.request.urlopen(stream_request, timeout=5) as replay:
+                lines = [json.loads(line[5:]) for line in replay if line.startswith(b"data:")]
+                assert [row for row in lines if "result" in row] == frames
             assert history(alice, other_tab, second["executionId"]) == []
             assert history(bob, b, third["executionId"]) == []
             assert callback(0)[0] == 200
@@ -899,7 +946,7 @@ def main(database_options=None):
             call("/auth/logout", "POST", token=bob)
             assert callback(2)[0] == 403
             print(
-                "PASS: raw SSE exact-target delivery; user/tab/App isolation; forged/duplicate/late callbacks; request idempotency; restart, revocation and logout",
+                "PASS: raw SSE exact-target delivery; user/tab/page/App isolation and replay; forged/duplicate/late callbacks; request idempotency; restart, revocation and logout",
                 flush=True,
             )
     finally:
