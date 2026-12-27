@@ -1,0 +1,118 @@
+"""CLI and MCP share the same named operations. The service owns permissions and routing."""
+
+import json
+import re
+
+from kanban_cli.client import KanbanError
+
+ROOT = "/api/v2/workflow"
+# Description, required arguments, optional arguments.
+OPERATIONS = {
+    "targets": ("发现可编排的应用、页面和绑定", (), ("app", "page", "revision", "cursor", "limit")),
+    "handlers": ("查看应用获准使用的操作与引擎能力", ("app",), ()),
+    "subscribe": ("为当前会话订阅发布页面", ("app", "page"), ()),
+    "start": ("用请求键执行已发布绑定", ("subscription", "binding", "request", "data"), ()),
+    "lookup": ("按请求键查找原执行，不重发", ("subscription", "request"), ()),
+    "status": ("查看受理和业务结果状态", ("subscription", "execution"), ()),
+    "results": ("读取当前订阅的回执", ("subscription", "execution"), ("after",)),
+    "verify": ("向原引擎核实启动结果", ("subscription", "execution"), ()),
+    "cancel": (
+        "请求取消，deliveryOnly 仅停止回执",
+        ("subscription", "execution"),
+        ("deliveryOnly",),
+    ),
+    "unsubscribe": ("关闭当前订阅", ("subscription",), ()),
+}
+TYPES = {
+    "data": "object",
+    "deliveryOnly": "boolean",
+    "limit": "integer",
+    "cursor": "integer",
+    "after": "integer",
+}
+
+
+def add_parser(commands):
+    actions = commands.add_parser("workflow", help="工作流和定向回执").add_subparsers(
+        dest="operation", required=True
+    )
+    for key, (description, required, optional) in OPERATIONS.items():
+        parser = actions.add_parser(key, help=description)
+        for name in required + optional:
+            if name == "deliveryOnly":
+                parser.add_argument("--delivery-only", action="store_true", dest=name)
+            else:
+                convert = int if TYPES.get(name) == "integer" else str
+                parser.add_argument("--" + name, type=convert, required=name in required)
+
+
+def from_cli(client, args):
+    options = {
+        k: v for k, v in vars(args).items() if k not in ("cmd", "operation") and v is not None
+    }
+    if "data" in options:
+        options["data"] = json.loads(options["data"])
+    return call(client, args.operation, options)
+
+
+def call(client, operation, args):
+    _, required, optional = OPERATIONS[operation]
+    if set(required) - args.keys() or args.keys() - set(required + optional):
+        raise KanbanError("工作流参数缺失或未声明")
+    for name, value in args.items():
+        kind = TYPES.get(name, "string")
+        if kind == "string" and (not isinstance(value, str) or not value.strip()):
+            raise KanbanError("流程标识不能为空")
+        if kind == "integer" and (type(value) is not int or value < 0):
+            raise KanbanError("游标和数量须为非负整数")
+        if kind == "object" and not isinstance(value, dict):
+            raise KanbanError("流程输入须为 JSON 对象")
+        if kind == "boolean" and not isinstance(value, bool):
+            raise KanbanError("deliveryOnly 须为布尔值")
+    for name in ("app", "execution", "subscription"):
+        if name in args and not re.fullmatch(r"[A-Za-z0-9_-]{1,256}", args[name]):
+            raise KanbanError("流程路径标识无效")
+
+    app, page, sub = args.get("app"), args.get("page"), args.get("subscription")
+    if operation == "handlers":
+        return client.api("GET", "/api/v1/access/apps/" + app + "/handlers")
+    if operation == "targets":
+        query = {"appId": app, "pageId": page}
+        query.update({key: args[key] for key in ("revision", "cursor", "limit") if key in args})
+        return client.api("GET", ROOT + "/targets", query)
+    if operation == "subscribe":
+        return client.api("POST", ROOT + "/subscriptions", data={"appId": app, "pageId": page})
+    if operation == "unsubscribe":
+        return client.api("DELETE", ROOT + "/subscriptions/" + sub)
+    if operation == "start":
+        return client.api(
+            "POST",
+            ROOT + "/requests",
+            data={
+                "subscriptionId": sub,
+                "bindingId": args["binding"],
+                "clientRequestId": args["request"],
+                "data": args["data"],
+            },
+        )
+    query = {"subscription-id": sub}
+    if operation == "lookup":
+        return client.api(
+            "GET", ROOT + "/requests", {**query, "client-request-id": args["request"]}
+        )
+    path = ROOT + "/executions/" + args["execution"]
+    if operation == "status":
+        return client.api("GET", path, query)
+    if operation == "results":
+        return client.api(
+            "GET", path + "/results", {"subscriptionId": sub, "after": args.get("after", 0)}
+        )
+    if operation == "verify":
+        return client.api("POST", path + "/verifications", query)
+    if operation == "cancel":
+        return client.api(
+            "POST",
+            path + "/cancellations",
+            data={"subscriptionId": sub, "deliveryOnly": args.get("deliveryOnly", False)},
+        )
+    raise KanbanError("未知工作流操作")

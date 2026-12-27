@@ -84,8 +84,9 @@ public class HandlerRegistry {
         if (engines != null) {
             for (var engine : engines.all()) {
                 if (!engine.capabilities().contains(WorkflowEngine.Capability.START)) continue;
+                var capabilities = engine.capabilities().stream().map(Enum::name).sorted().toList();
                 for (var descriptor : engine.handlers()) {
-                    var flow = descriptor.forEngine(engine.connectionId());
+                    var flow = descriptor.forEngine(engine.connectionId(), capabilities);
                     adapters.put(flow, new Adapter((event, route) -> EventResult.EXECUTE_FAILED, engine));
                 }
             }

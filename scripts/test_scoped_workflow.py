@@ -4,6 +4,8 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
+import subprocess
+import sys
 import sqlite3
 import time
 import urllib.parse
@@ -11,7 +13,42 @@ import uuid
 import threading
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from service_fixture import ServiceFixture, free_port
+from service_fixture import ROOT, ServiceFixture, free_port
+
+
+def agent_calls(service, token, operation, args, error=None):
+    """Run both named transports as independent clients with the same service session."""
+    env = {
+        **os.environ,
+        "KANBAN_BASE": service.base,
+        "KANBAN_TOKEN": token,
+        "KANBAN_CONFIG": str(service.directory / "agent"),
+    }
+    entry = [sys.executable, str(ROOT / "hqit-kanban-cli/kanban")]
+    cli_args = []
+    for key, value in args.items():
+        cli_args.extend(["--" + key, value if isinstance(value, str) else json.dumps(value)])
+    cli = subprocess.run(
+        [*entry, "workflow", operation, *cli_args], env=env, capture_output=True, timeout=15
+    )
+    request = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {"name": "workflow_" + operation, "arguments": args},
+    }
+    raw = subprocess.check_output(
+        [*entry, "mcp"], env=env, timeout=15, input=(json.dumps(request) + "\n").encode()
+    )
+    result = json.loads(raw.split(b"\r\n\r\n", 1)[1])["result"]
+    text = result["content"][0]["text"]
+    if error:
+        assert cli.returncode == 1 and result["isError"]
+        assert error in text and error in cli.stderr.decode()
+        return
+    assert cli.returncode == 0 and not result["isError"], operation
+    assert json.loads(cli.stdout) == json.loads(text), operation
+    return json.loads(text)
 
 
 def main(database_options=None):
@@ -158,6 +195,18 @@ def main(database_options=None):
                         "navcomponent": {},
                     },
                 )
+                if index == 0:
+                    sibling = call(
+                        "/pages",
+                        "POST",
+                        {
+                            "appId": app["id"],
+                            "name": "Sibling",
+                            "styles": {},
+                            "options": {},
+                            "navcomponent": {},
+                        },
+                    )
                 panels = call("/panels?type=0&view=list&idType=page&id=" + page["id"])
                 panel = next(
                     p for p in panels if p["parentCode"] is not None and "_back" not in p["code"]
@@ -278,7 +327,7 @@ def main(database_options=None):
             page_rows = call(
                 base + "/targets?appId=" + apps[0]["id"] + "&revision=" + version, token=alice
             )
-            assert [row["id"] for row in page_rows["items"]] == [pages[0]["id"]]
+            assert {row["id"] for row in page_rows["items"]} == {pages[0]["id"], sibling["id"]}
             selected = call(
                 base
                 + "/targets?appId="
@@ -290,6 +339,15 @@ def main(database_options=None):
                 token=alice,
             )
             assert selected["items"][0]["id"] == bindings[0]["id"]
+            assert (
+                agent_calls(
+                    service,
+                    alice,
+                    "targets",
+                    {"app": apps[0]["id"], "page": pages[0]["id"], "revision": str(version)},
+                )
+                == selected
+            )
             assert selected["items"][0]["outputs"][0]["pageId"] == pages[0]["id"]
             call(base + "/targets?appId=" + apps[1]["id"], token=alice, status=404)
             call(
@@ -313,6 +371,12 @@ def main(database_options=None):
             )
 
             a, other_tab, b = subscribe(alice), subscribe(alice), subscribe(bob, 1)
+            other_page = call(
+                base + "/subscriptions",
+                "POST",
+                {"appId": apps[0]["id"], "pageId": sibling["id"]},
+                alice,
+            )
             call(
                 base + "/subscriptions",
                 "POST",
@@ -350,6 +414,7 @@ def main(database_options=None):
             )
             assert not captured
             call("/api/access/apps/" + apps[0]["id"] + "/grants/alice", "PUT", ["read", "execute"])
+            start(alice, other_page, request="wrong-page", status=403)
             targets = base + "/targets?appId=" + apps[0]["id"] + "&pageId=" + pages[0]["id"]
             published = call(targets)
             start(alice, a, status=409)
@@ -446,6 +511,18 @@ def main(database_options=None):
             call("/app/publishApp", "POST", {"id": apps[1]["id"]}, status=409)
             print("PASS: two namespaces coexist, ambiguous legacy grants and bindings fail closed")
             first = start(alice, a)
+            duplicate = agent_calls(
+                service,
+                alice,
+                "start",
+                {
+                    "subscription": a["id"],
+                    "binding": bindings[0]["id"],
+                    "request": "one",
+                    "data": {"quantity": 7},
+                },
+            )
+            assert duplicate["executionId"] == first["executionId"] and len(captured) == 1
             assert captured[0]["handler"] == "double"
             call(grant_path, "PUT", ["double"])
             assert "callbackKey" not in json.dumps(first)
@@ -548,8 +625,36 @@ def main(database_options=None):
                 assert frames[0]["target"]["pageId"] == pages[0]["id"]
                 assert frames[0]["subscriptionId"] == a["id"]
             assert len(history(alice, a, first["executionId"])) == 1
-            history(alice, other_tab, first["executionId"], 403)
-            history(bob, b, first["executionId"], 403)
+            # Replay the exact same execution across a sibling page, another tab and another user.
+            for subject, sub in ((alice, other_page), (alice, other_tab), (bob, b)):
+                history(subject, sub, first["executionId"], 403)
+                replay = urllib.request.Request(
+                    stream_request.full_url.replace(a["id"], sub["id"]),
+                    headers={
+                        "Authorization": "Bearer " + subject,
+                        "Last-Event-ID": "0",
+                        "Accept": "text/event-stream",
+                    },
+                )
+                try:
+                    with urllib.request.urlopen(replay, timeout=5):
+                        raise AssertionError("Wrong subscription accepted by SSE")
+                except urllib.error.HTTPError as error:
+                    assert error.code == 403 and json.load(error) == {"errorCode": "FORBIDDEN"}, (
+                        error.code
+                    )
+            stream_request.add_header("Last-Event-ID", "invalid")
+            try:
+                with urllib.request.urlopen(stream_request, timeout=5):
+                    raise AssertionError("Invalid SSE cursor accepted")
+            except urllib.error.HTTPError as error:
+                assert error.code == 400 and json.load(error) == {"errorCode": "INVALID_REQUEST"}, (
+                    error.code
+                )
+            stream_request.add_header("Last-Event-ID", "0")
+            with urllib.request.urlopen(stream_request, timeout=5) as replay:
+                lines = [json.loads(line[5:]) for line in replay if line.startswith(b"data:")]
+                assert [row for row in lines if "result" in row] == frames
             assert history(alice, other_tab, second["executionId"]) == []
             assert history(bob, b, third["executionId"]) == []
             assert callback(0)[0] == 200
@@ -638,6 +743,17 @@ def main(database_options=None):
             assert call(lookup + "one", token=alice)["executionId"] == first["executionId"]
             call(lookup + "absent", token=alice, status=404)
             call(lookup + "one", token=bob, status=403)
+            original = {"subscription": a["id"], "request": "one"}
+            assert agent_calls(service, alice, "lookup", original) == status_of(first)
+            agent_calls(service, bob, "lookup", original, "403")
+            execution = {"subscription": a["id"], "execution": first["executionId"]}
+            assert agent_calls(service, alice, "status", execution) == status_of(first)
+            assert agent_calls(service, alice, "results", execution) == history(
+                alice, a, first["executionId"]
+            )
+            print(
+                "PASS: API, CLI and MCP agree on target, one dispatch, status, results and denial"
+            )
             cancel(first, status=403)  # Its original UUID grant is still revoked.
             call(grants, "PUT", [handler_id])
             cancel(first, status=409)
@@ -647,6 +763,13 @@ def main(database_options=None):
             assert (
                 cancel(pending, delivery=False, status=409)["errorCode"]
                 == "CANCELLATION_UNSUPPORTED"
+            )
+            agent_calls(
+                service,
+                alice,
+                "cancel",
+                {"subscription": a["id"], "execution": pending["executionId"]},
+                "CANCELLATION_UNSUPPORTED",
             )
             assert status_of(pending)["cancellation"] == "NONE"
             active_stream = urllib.request.Request(
@@ -823,7 +946,7 @@ def main(database_options=None):
             call("/auth/logout", "POST", token=bob)
             assert callback(2)[0] == 403
             print(
-                "PASS: raw SSE exact-target delivery; user/tab/App isolation; forged/duplicate/late callbacks; request idempotency; restart, revocation and logout",
+                "PASS: raw SSE exact-target delivery; user/tab/page/App isolation and replay; forged/duplicate/late callbacks; request idempotency; restart, revocation and logout",
                 flush=True,
             )
     finally:

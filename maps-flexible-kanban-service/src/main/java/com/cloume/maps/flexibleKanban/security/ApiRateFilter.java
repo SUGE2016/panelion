@@ -76,6 +76,7 @@ public final class ApiRateFilter extends HttpFilter {
             default -> {
                 if (path.startsWith("/widgets/download/")
                         || path.startsWith("/file/")
+                        || (path.startsWith("/api/v1/apps/") && path.contains("/attachments"))
                         || path.startsWith("/api/v2/workflow/")
                         || path.startsWith("/workflow/")
                         || path.endsWith("/handlers")) yield costly;

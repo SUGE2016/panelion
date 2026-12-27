@@ -18,6 +18,7 @@ maps-flexible-kanban-service/src/test/java/com/cloume/maps/flexibleKanban/workfl
 maps-flexible-kanban-service/src/test/java/com/cloume/maps/flexibleKanban/workflow/routing/PublishedBindingSnapshotTest.java
 maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/security/access/AppAccess.java
 maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/security/access/AppAccessController.java
+maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/security/access/AppAttachmentController.java
 maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/security/access/AppAccessGate.java
 maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/security/access/AppResources.java
 maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/workflow/routing/ScopedWorkflowController.java

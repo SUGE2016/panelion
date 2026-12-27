@@ -121,7 +121,8 @@ public class AppAccessGate extends RequestBodyAdviceAdapter
         if (Set.of("AuthController", "AuthSsoFlowController", "BasicErrorController")
                 .contains(controller)) return;
         // These endpoints implement their own per-operation authorization.
-        if (Set.of("AppAccessController", "ScopedWorkflowController").contains(controller)) return;
+        if (Set.of("AppAccessController", "ScopedWorkflowController", "AppAttachmentController")
+                .contains(controller)) return;
         if (access.admin()) return;
         boolean get = "GET".equals(req.getMethod());
         if (Set.of("NavController", "ConfigController", "ViewerShellEmbedController")

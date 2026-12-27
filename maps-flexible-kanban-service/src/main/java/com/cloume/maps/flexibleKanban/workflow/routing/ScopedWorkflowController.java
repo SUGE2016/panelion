@@ -206,11 +206,15 @@ public class ScopedWorkflowController {
                     case CANCELLATION_UNSUPPORTED, CONFLICT -> HttpStatus.CONFLICT;
                     case INVALID_RESULT -> HttpStatus.UNPROCESSABLE_ENTITY;
                 };
-        return ResponseEntity.status(status).body(Map.of("errorCode", error.code().name()));
+        return ResponseEntity.status(status)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("errorCode", error.code().name()));
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Map<String, String>> invalid(IllegalArgumentException error) {
-        return ResponseEntity.badRequest().body(Map.of("errorCode", "INVALID_REQUEST"));
+        return ResponseEntity.badRequest()
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("errorCode", "INVALID_REQUEST"));
     }
 }

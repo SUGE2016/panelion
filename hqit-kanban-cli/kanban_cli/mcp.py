@@ -1,7 +1,7 @@
 import json
 import sys
 
-from kanban_cli import __version__
+from kanban_cli import __version__, workflow
 from kanban_cli.client import KanbanClient, KanbanError, load_session
 
 
@@ -69,6 +69,8 @@ def _call(name, arguments):
 
 
 def _dispatch(client, name, args):
+    if name.startswith("workflow_"):
+        return workflow.call(client, name[len("workflow_"):], args)
     if name == "api":
         return client.api(args["method"], args["path"], args.get("query"), args.get("data"))
     if name == "apps":
@@ -114,7 +116,13 @@ def _dispatch(client, name, args):
 
 
 def _tools():
-    return [
+    scoped = []
+    for key, (description, required, optional) in workflow.OPERATIONS.items():
+        fields = {name: {"type": workflow.TYPES.get(name, "string")} for name in required + optional}
+        spec = _tool("workflow_" + key, description, fields, list(required))
+        spec["inputSchema"]["additionalProperties"] = False
+        scoped.append(spec)
+    return scoped + [
         _tool("api", "调用当前服务 JSON API：配置页面、布局、元件及启用应用", {
             "method": {"type": "string", "enum": ["GET", "POST", "PUT", "DELETE"]},
             "path": _str("服务内路径，不含查询参数或来源"),
