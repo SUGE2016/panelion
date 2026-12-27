@@ -240,7 +240,7 @@ import { isOptionalMenu, readCreateMenus } from "./util/createMenus";
 import { productTitle } from "./util/pageTitle";
 import { shellEmbedNavItems } from "./util/shellEmbeds";
 import { pluginHref, pluginOriginOf } from "./util/frameSrc";
-import { readKanbanAuth, clearKanbanAuth } from "./util/autoLogin";
+import { readKanbanAuth, clearKanbanAuth, notifySignedOut } from "./util/autoLogin";
 import { createKanbanRealtime } from "./util/kanbanRealtime";
 import { registerWidget } from "./util/host";
 import { rememberLocale, syncSessionLocale } from "./util/locale";
@@ -862,6 +862,7 @@ export default {
         sessionStorage.removeItem("authorities");
         localStorage.removeItem("kanbanAuth");
         this.$router.push({ path: "/login", query: { signedOut: "1" } });
+        this.$nextTick(notifySignedOut);
         this.logoutVisible = false;
       };
       const req = this.$api.logoutApi && this.$api.logoutApi();

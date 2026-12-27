@@ -1,3 +1,5 @@
+import { reportWarning } from "./diagnostics";
+
 const AUTO_LOGIN_KEY = "kanbanAutoLogin";
 const AUTH_KEY = "kanbanAuth";
 
@@ -29,5 +31,16 @@ export function readKanbanAuth() {
   } catch (e) {
     localStorage.removeItem(AUTH_KEY);
     return null;
+  }
+}
+
+// Optional deployment hook. Local sign-out must complete even if another session cannot close.
+export async function notifySignedOut() {
+  const callback = window._config && window._config.onSignedOut;
+  if (typeof callback !== "function") return;
+  try {
+    await callback();
+  } catch {
+    reportWarning("callback");
   }
 }
