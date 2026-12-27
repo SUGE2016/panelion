@@ -23,4 +23,19 @@ Apache-2.0
 
 ## Upload limits
 
-The maximum object size defaults to 64 MiB. Set `--max-object-bytes` or `S3BOX_MAX_OBJECT_BYTES` to a positive byte count. Both declared length and actual received bytes are checked. Oversized uploads return `EntityTooLarge` and leave an existing object unchanged. Requests without the protocol-required content length are rejected. Concurrent uploads default to 4 (`S3BOX_MAX_UPLOADS` / `--max-uploads`), with a 60-second body read deadline (`S3BOX_UPLOAD_TIMEOUT_SECONDS`). Connections default to 64 (`S3BOX_MAX_CONNECTIONS`), each with a maximum lifetime of 120 seconds (`S3BOX_CONNECTION_TIMEOUT_SECONDS`). All budgets must be positive. Saturated uploads return SlowDown; excess connections are closed. Large existing-object reads still use buffered memory and need deployment-level monitoring.
+The maximum object size defaults to 64 MiB. Set `--max-object-bytes` or `S3BOX_MAX_OBJECT_BYTES` to a positive byte count. Both declared length and actual received bytes are checked. Oversized uploads return `EntityTooLarge` and leave an existing object unchanged. Requests without the protocol-required content length are rejected. Concurrent uploads default to 4 (`S3BOX_MAX_UPLOADS` / `--max-uploads`), with a 60-second body read deadline (`S3BOX_UPLOAD_TIMEOUT_SECONDS`). Connections default to 64 (`S3BOX_MAX_CONNECTIONS`), each with a maximum lifetime of 120 seconds (`S3BOX_CONNECTION_TIMEOUT_SECONDS`). All budgets must be positive. Saturated uploads return SlowDown; excess connections are closed.
+
+## Downloads and tested operations
+
+GET and HEAD share up to 64 active readers. Excess requests return SlowDown. Each reader hashes the open file in 64 KiB blocks to preserve the existing ETag. GET then seeks on the same handle and streams the requested bytes on demand. A full GET reads the file twice, including one scan before the first byte. HEAD and range requests also scan the file once for the ETag. Dropping a response releases its read slot. Upload size limits do not restrict existing objects.
+
+| Operations | Coverage in the signed HTTP tests |
+| --- | --- |
+| ListBuckets, CreateBucket, HeadBucket, GetBucketLocation | Creation, visibility, location and missing bucket |
+| PutObject | Exact limit, rejected uploads and connection limits |
+| GetObject, HeadObject | Full and empty objects, existing objects over the upload limit, ETag, length, missing keys |
+| GetObject with one byte range | Closed, open-ended, suffix, truncated end and unsatisfiable intervals |
+| ListObjects, ListObjectsV2 | Prefix, ordering, max-keys and truncation flag |
+| DeleteObject | Repeated delete and subsequent missing key |
+
+Run `cargo test --locked` for interruption, replacement and upload regressions. Run `cargo build --release --locked` followed by `python ../scripts/test_upload_limits.py` for HTTP coverage. Multipart uploads, versioning and continuation tokens are outside this subset.

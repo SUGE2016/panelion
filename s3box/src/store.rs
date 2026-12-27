@@ -14,13 +14,58 @@ use md5::{Digest, Md5};
 use s3s::dto::*;
 use s3s::{s3_error, S3Request, S3Response, S3Result, S3};
 use tokio::fs;
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
+
+const READ_CHUNK: usize = 64 * 1024;
+const MAX_READERS: usize = 64;
+
+// One handle pins the object across concurrent atomic replacements. The permit
+// belongs to the response body so disconnecting releases the budget as well.
+struct ObjectReader {
+    file: fs::File,
+    meta: std::fs::Metadata,
+    _permit: tokio::sync::OwnedSemaphorePermit,
+}
+
+impl ObjectReader {
+    async fn etag(&mut self) -> S3Result<ETag> {
+        let mut hash = Md5::new();
+        let mut buf = vec![0; READ_CHUNK];
+        let mut left = self.meta.len();
+        while left > 0 {
+            let n = left.min(READ_CHUNK as u64) as usize;
+            self.file
+                .read_exact(&mut buf[..n])
+                .await
+                .map_err(|_| s3_error!(InternalError, "cannot read object"))?;
+            hash.update(&buf[..n]);
+            left -= n as u64;
+        }
+        Ok(ETag::Strong(format!("{:x}", hash.finalize())))
+    }
+
+    fn stream(self, length: u64) -> StreamingBlob {
+        StreamingBlob::wrap(futures::stream::try_unfold(
+            (self, length),
+            |(mut reader, left)| async move {
+                if left == 0 {
+                    return Ok::<_, std::io::Error>(None);
+                }
+                let n = left.min(READ_CHUNK as u64) as usize;
+                let mut chunk = vec![0; n];
+                reader.file.read_exact(&mut chunk).await?;
+                Ok(Some((Bytes::from(chunk), (reader, left - n as u64))))
+            },
+        ))
+    }
+}
 
 #[derive(Clone)]
 pub struct FileStore {
     root: PathBuf,
     max_object_bytes: usize,
     upload_slots: Arc<Semaphore>,
+    read_slots: Arc<Semaphore>,
     upload_timeout: Duration,
 }
 
@@ -30,6 +75,7 @@ impl FileStore {
             root: root.into(),
             max_object_bytes: 64 * 1024 * 1024,
             upload_slots: Arc::new(Semaphore::new(4)),
+            read_slots: Arc::new(Semaphore::new(MAX_READERS)),
             upload_timeout: Duration::from_secs(60),
         }
     }
@@ -43,6 +89,36 @@ impl FileStore {
         self.upload_slots = Arc::new(Semaphore::new(concurrency));
         self.upload_timeout = timeout;
         self
+    }
+
+    async fn open_object(&self, bucket: &str, key: &str) -> S3Result<ObjectReader> {
+        let permit = self
+            .read_slots
+            .clone()
+            .try_acquire_owned()
+            .map_err(|_| s3_error!(SlowDown, "concurrent read limit reached"))?;
+        let path = self.object_path(bucket, key)?;
+        if !self.bucket_dir(bucket)?.is_dir() {
+            return Err(s3_error!(NoSuchBucket, "bucket does not exist"));
+        }
+        let file = fs::File::open(path).await.map_err(|err| match err.kind() {
+            std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory => {
+                s3_error!(NoSuchKey, "object not found")
+            }
+            _ => s3_error!(InternalError, "cannot open object"),
+        })?;
+        let meta = file
+            .metadata()
+            .await
+            .map_err(|_| s3_error!(InternalError, "cannot stat object"))?;
+        if !meta.is_file() {
+            return Err(s3_error!(NoSuchKey, "object not found"));
+        }
+        Ok(ObjectReader {
+            file,
+            meta,
+            _permit: permit,
+        })
     }
 
     fn bucket_dir(&self, bucket: &str) -> S3Result<PathBuf> {
@@ -180,7 +256,6 @@ impl S3 for FileStore {
             .map_err(|_| s3_error!(InternalError, "cannot create bucket"))?;
         Ok(S3Response::new(CreateBucketOutput {
             location: Some(format!("/{}", req.input.bucket)),
-            ..Default::default()
         }))
     }
 
@@ -273,18 +348,35 @@ impl S3 for FileStore {
         &self,
         req: S3Request<GetObjectInput>,
     ) -> S3Result<S3Response<GetObjectOutput>> {
-        let path = self.object_path(&req.input.bucket, &req.input.key)?;
-        let bytes = fs::read(&path)
+        let mut reader = self.open_object(&req.input.bucket, &req.input.key).await?;
+        let size = reader.meta.len();
+        let (start, length, content_range) = match req.input.range {
+            Some(range) => {
+                let span = range.check(size)?;
+                if span.is_empty() {
+                    return Err(s3_error!(InvalidRange));
+                }
+                (
+                    span.start,
+                    span.end - span.start,
+                    Some(format!("bytes {}-{}/{size}", span.start, span.end - 1)),
+                )
+            }
+            None => (0, size, None),
+        };
+        let etag = reader.etag().await?;
+        reader
+            .file
+            .seek(std::io::SeekFrom::Start(start))
             .await
-            .map_err(|_| s3_error!(NoSuchKey, "object not found"))?;
-        let meta = fs::metadata(&path)
-            .await
-            .map_err(|_| s3_error!(NoSuchKey, "object not found"))?;
+            .map_err(|_| s3_error!(InternalError, "cannot seek object"))?;
         Ok(S3Response::new(GetObjectOutput {
-            body: Some(StreamingBlob::from_bytes(Bytes::from(bytes.clone()))),
-            content_length: Some(i64::try_from(bytes.len()).unwrap_or(i64::MAX)),
-            e_tag: Some(etag_of(&bytes)),
-            last_modified: meta.modified().ok().map(ts),
+            accept_ranges: Some("bytes".into()),
+            content_range,
+            content_length: Some(i64::try_from(length).unwrap_or(i64::MAX)),
+            e_tag: Some(etag),
+            last_modified: reader.meta.modified().ok().map(ts),
+            body: Some(reader.stream(length)),
             ..Default::default()
         }))
     }
@@ -293,17 +385,11 @@ impl S3 for FileStore {
         &self,
         req: S3Request<HeadObjectInput>,
     ) -> S3Result<S3Response<HeadObjectOutput>> {
-        let path = self.object_path(&req.input.bucket, &req.input.key)?;
-        let meta = fs::metadata(&path)
-            .await
-            .map_err(|_| s3_error!(NoSuchKey, "object not found"))?;
-        let bytes = fs::read(&path)
-            .await
-            .map_err(|_| s3_error!(NoSuchKey, "object not found"))?;
+        let mut reader = self.open_object(&req.input.bucket, &req.input.key).await?;
         Ok(S3Response::new(HeadObjectOutput {
-            content_length: Some(i64::try_from(meta.len()).unwrap_or(i64::MAX)),
-            e_tag: Some(etag_of(&bytes)),
-            last_modified: meta.modified().ok().map(ts),
+            content_length: Some(i64::try_from(reader.meta.len()).unwrap_or(i64::MAX)),
+            e_tag: Some(reader.etag().await?),
+            last_modified: reader.meta.modified().ok().map(ts),
             ..Default::default()
         }))
     }
@@ -488,6 +574,29 @@ mod tests {
         let listed = store.list_prefix("bucket", None, None).await.unwrap();
         assert_eq!(listed.contents.len(), 1);
         assert_eq!(listed.contents[0].key.as_deref(), Some("visible"));
+    }
+
+    #[tokio::test]
+    async fn streaming_read_pins_version_and_releases_slot_on_disconnect() {
+        let root = Fixture::new();
+        let mut store = FileStore::new(&root.0);
+        store.read_slots = Arc::new(Semaphore::new(1));
+        let original = vec![7; READ_CHUNK * 3 + 1];
+        put(&store, "bucket", original.clone()).await.unwrap();
+        let mut reader = store.open_object("bucket", "same-key").await.unwrap();
+        assert_eq!(reader.etag().await.unwrap(), etag_of(&original));
+        reader.file.rewind().await.unwrap();
+        let mut body = reader.stream(original.len() as u64);
+        assert_eq!(body.try_next().await.unwrap().unwrap().len(), READ_CHUNK);
+        assert!(store.open_object("bucket", "same-key").await.is_err());
+        put(&store, "bucket", vec![1; 3]).await.unwrap();
+        assert_eq!(
+            body.try_next().await.unwrap().unwrap(),
+            &original[..READ_CHUNK]
+        );
+        drop(body);
+        let mut next = store.open_object("bucket", "same-key").await.unwrap();
+        assert_eq!(next.etag().await.unwrap(), etag_of(&[1; 3]));
     }
 
     async fn put(
