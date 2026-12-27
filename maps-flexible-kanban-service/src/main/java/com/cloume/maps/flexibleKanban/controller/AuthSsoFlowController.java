@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.client.HttpStatusCodeException;
 
 import jakarta.annotation.Resource;
+import com.cloume.maps.flexibleKanban.security.ApiAudit;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -89,6 +90,7 @@ public class AuthSsoFlowController {
     public RestResponse<?> callback(@RequestParam(value = "code", required = false) String code,
                                     @RequestParam(value = "state", required = false) String state,
                                     @RequestParam(value = "error", required = false) String error,
+                                    HttpServletRequest request,
                                     HttpServletResponse response) throws IOException {
         if (StringUtils.hasText(error)) {
             return RestResponse.bad(-1, "IdP error: " + error);
@@ -138,6 +140,7 @@ public class AuthSsoFlowController {
             user = userService.save(user);
         }
         AuthInfoVO issued = authTokenService.issue(user, ticket.remember);
+        ApiAudit.actor(request, user.getId());
         String dest = frontRedirect(issued, ticket.returnTo);
         if (StringUtils.hasText(dest)) {
             response.sendRedirect(dest);

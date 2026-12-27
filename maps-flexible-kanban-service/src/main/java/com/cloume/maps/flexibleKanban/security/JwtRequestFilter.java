@@ -80,6 +80,7 @@ public class JwtRequestFilter extends OncePerRequestFilter {
         authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
         SecurityContextHolder.getContext().setAuthentication(authentication);
         // Restore the verified identity on MVC async completion without creating an HTTP session.
+        ApiAudit.actor(request, user.getId());
         requestContext.saveContext(SecurityContextHolder.getContext(), request, response);
         chain.doFilter(request, response);
     }
