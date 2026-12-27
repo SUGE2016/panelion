@@ -3,6 +3,7 @@ package com.cloume.maps.flexibleKanban.workflow.routing;
 import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONObject;
 import com.cloume.maps.flexibleKanban.dao.*;
+import com.cloume.maps.flexibleKanban.handler.HandlerRegistry;
 import com.cloume.maps.flexibleKanban.model.client.*;
 import com.cloume.maps.flexibleKanban.security.access.AppAccess;
 
@@ -21,6 +22,7 @@ import java.util.*;
 @Service
 public class WorkflowTargets {
     private final AppAccess access;
+    private final HandlerRegistry handlers;
     private final AppClientRepository apps;
     private final PageClientRepository pages;
     private final PageRouteClientRepository bindings;
@@ -30,6 +32,7 @@ public class WorkflowTargets {
 
     public WorkflowTargets(
             AppAccess access,
+            HandlerRegistry handlers,
             AppClientRepository apps,
             PageClientRepository pages,
             PageRouteClientRepository bindings,
@@ -37,6 +40,7 @@ public class WorkflowTargets {
             PanelWidgetRelationClientRepository widgets,
             @Value("${kanban.workflow.routing.engine-user:nodered}") String engineUser) {
         this.access = access;
+        this.handlers = handlers;
         this.apps = apps;
         this.pages = pages;
         this.bindings = bindings;
@@ -138,21 +142,21 @@ public class WorkflowTargets {
         var scope = access.handlerScope(appId);
         if (!scope.shared() && scope.ids().isEmpty())
             return result("bindings", List.of(), false, cursor);
+        var catalog = handlers.catalog();
+        var allowed = catalog.allowedRefs(scope);
         var result =
                 bindings.findAll(
                         (root, q, cb) ->
                                 cb.and(
                                         cb.equal(root.get("appId"), appId),
                                         cb.equal(root.get("fromPageId"), pageId),
-                                        scope.shared()
-                                                ? cb.conjunction()
-                                                : root.get("handler").in(scope.ids()),
+                                        root.get("handler").in(allowed),
                                         cb.isFalse(root.get("isRemoved")),
                                         cb.isTrue(root.get("enabled"))),
                         pageable);
         List<Map<String, Object>> items = new ArrayList<>();
         for (var binding : result.getContent()) {
-            if (!scope.allows(binding.getHandler())) continue;
+            if (!allowed.contains(binding.getHandler())) continue;
             if (!names.containsKey(binding.getWidgetId()) || binding.getHandler() == null) continue;
             JSONObject data;
             try {
@@ -195,7 +199,9 @@ public class WorkflowTargets {
             item.put("widgetId", binding.getWidgetId());
             item.put("widgetName", names.get(binding.getWidgetId()));
             item.put("eventName", Objects.toString(binding.getEventName(), ""));
-            item.put("handler", binding.getHandler());
+            var handler = catalog.resolve(binding.getHandler());
+            item.put("handler", handler.executionTarget());
+            item.put("handlerId", handler.getId());
             item.put(
                     "inputs",
                     inputs == null ? List.of() : inputs.keySet().stream().sorted().toList());

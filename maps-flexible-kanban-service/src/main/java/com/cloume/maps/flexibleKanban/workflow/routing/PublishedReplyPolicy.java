@@ -24,8 +24,7 @@ public final class PublishedReplyPolicy implements ReplyRouter.Policy {
 
     public interface Resources {
         /** Returns null for removed, disabled, unpublished or inaccessible bindings. */
-        Binding publishedBinding(
-                Identity identity, Target source, String bindingId, String bindingRevision);
+        Binding publishedBinding(RequestContext context);
 
         /**
          * Checks live session, exact resource ancestry/revision and the requested operation grant.
@@ -49,12 +48,7 @@ public final class PublishedReplyPolicy implements ReplyRouter.Policy {
 
     @Override
     public boolean canExecute(RequestContext context) {
-        Binding binding =
-                resources.publishedBinding(
-                        context.identity(),
-                        context.source(),
-                        context.bindingId(),
-                        context.bindingRevision());
+        Binding binding = resources.publishedBinding(context);
         return matches(context, binding)
                 && resources.active(context.identity(), context.subscription())
                 && resources.allowed(context.identity(), context.source(), "execute");
@@ -70,12 +64,7 @@ public final class PublishedReplyPolicy implements ReplyRouter.Policy {
 
     @Override
     public boolean validateOutput(RequestContext context, String output, String json) {
-        Binding binding =
-                resources.publishedBinding(
-                        context.identity(),
-                        context.source(),
-                        context.bindingId(),
-                        context.bindingRevision());
+        Binding binding = resources.publishedBinding(context);
         return matches(context, binding)
                 && binding.outputs().containsKey(output)
                 && resources.validOutput(binding, output, json);

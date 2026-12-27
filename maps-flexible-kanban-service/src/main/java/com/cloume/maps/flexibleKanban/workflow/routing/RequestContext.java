@@ -16,7 +16,8 @@ public record RequestContext(
         String bindingRevision,
         Map<String, Target> outputs,
         Instant deadline,
-        String inputDigest) {
+        String inputDigest,
+        String handlerGrant) {
     public RequestContext(
             String requestId,
             String executionId,
@@ -39,7 +40,8 @@ public record RequestContext(
                 bindingRevision,
                 outputs,
                 deadline,
-                "");
+                "",
+                null);
     }
 
     public RequestContext {
