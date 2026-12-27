@@ -1,7 +1,8 @@
 <template>
   <div class="pagevue" id="appBody">
+    <p v-if="pageUnavailable" role="alert">{{ $t("pageUnavailable") }}</p>
     <div class="pagecomment" :style="themeInfo && themeInfo.global ? themeInfo.global : ''"
-      v-if="!isFullscreen" v-loading="pageloading" id="pageContent" ref="pageContent">
+      v-if="!pageUnavailable && !isFullscreen" v-loading="pageloading" id="pageContent" ref="pageContent">
       <template v-if="selectlayout.id">
       <div class="pagevuenav" :style="pagestylestr"
         v-if="showPageChrome">
@@ -45,6 +46,7 @@ export default {
     return {
       baseUrl: window._config ? window._config.baseUrl : "", //vue文件可能会用到的baseUrl
       authorities: {}, //权限数据
+      pageUnavailable: false,
       pageloading: false, //页面的loading
       componentsdata: {},
       pageList: [], //页面list
@@ -143,47 +145,57 @@ export default {
       }
     },
     // 获取槽位树
+    async loadPublishedPages(name, pageId) {
+      let app = JSON.parse(localStorage.getItem("selectAppInfo") || "null");
+      if (pageId) {
+        const { result } = await this.$api.getPage(pageId);
+        if (!result?.appId) throw new Error("Missing page");
+        if (app?.id !== result.appId) {
+          const apps = await this.$api.getAppList({ page: 0, size: 10000, isRelease: true, type: 1 });
+          const owner = apps.result?.find(item => item.id === result.appId);
+          if (!owner) throw new Error("Missing application");
+          app = Object.assign({ id: owner.id, name: owner.name }, owner.stats);
+        }
+      }
+      if (!app?.id) throw new Error("Missing application");
+      const response = await this.$api.getPageList({
+        page: 0,
+        size: 10000,
+        name: name,
+        disableSelect: true,
+        isRemove: false,
+        appId: app.id,
+        type: 1,
+      });
+      if (pageId && !response.result?.some(item => item.id === pageId && !item.disabled)) {
+        throw new Error("Unavailable published page");
+      }
+      return { response, app };
+    },
     init(name) {
-      if (!localStorage.getItem("selectAppInfo")) return;
+      const pageId = this.$route.params.pageId;
+      this.pageUnavailable = false;
       this.pageloading = true;
-      this.$api
-        .getPageList({
-          page: 0,
-          size: 10000,
-          name: name,
-          disableSelect: true,
-          isRemove: false,
-          appId: localStorage.getItem("selectAppInfo")
-            ? JSON.parse(localStorage.getItem("selectAppInfo")).id
-            : null,
-          type: 1,
-        })
+      this.selectlayout = {};
+      this.loadPublishedPages(name, pageId)
         .then(
-          (res) => {
-            const { code, message, result } = res;
+          ({ response, app }) => {
+            if (this.$route.params.pageId !== pageId) return;
+            const { code, result } = response;
             if (code == 0) {
               if (result && Array.isArray(result) && result.length > 0) {
                 this.pageList = result.filter((item) => item.disabled == false);
-                const wanted = this.$route.params.pageId || getPageId();
-                if (wanted) {
-                  const selectpagearr = this.pageList.filter(
-                    (item) => item.id == wanted
-                  );
-                  if (selectpagearr.length > 0) {
-                    this.selectpageObj = selectpagearr[0];
-                  } else {
-                    this.selectpageObj = this.pageList[0];
-                  }
-                } else {
-                  this.selectpageObj = this.pageList[0];
-                }
+                const wanted = pageId || getPageId();
+                this.selectpageObj = this.pageList.find(item => item.id === wanted) || this.pageList[0];
+                this.selectAppInfo = app;
+                localStorage.setItem("selectAppInfo", JSON.stringify(app));
                 setPageId(this.selectpageObj.id);
                 window.__kanbanAppId = this.selectpageObj.appId || "";
                 if (String(this.$route.params.pageId || "") !== String(this.selectpageObj.id)) {
                   this.$router.replace({ path: appPath(this.selectpageObj.id), query: this.$route.query });
                 }
                 /* 设定主题 开始*/
-                const appThemeId = JSON.parse(localStorage.getItem("selectAppInfo"))?.themeId || null;
+                const appThemeId = app.themeId;
                 const pageThemeId = this.selectpageObj.options.themeId;
                 if (pageThemeId) {
                   // 当前页面选择的有主题时
@@ -223,7 +235,9 @@ export default {
             this.pageloading = false;
             // }, 500);
           },
-          (err) => {
+          () => {
+            if (this.$route.params.pageId !== pageId) return;
+            this.pageUnavailable = Boolean(pageId);
             this.pageList = [];
             this.selectpageObj = {};
             window.__kanbanAppId = "";
@@ -239,6 +253,7 @@ export default {
     },
     // 通过页面取槽位树
     getlayoutbypageid() {
+      const pageId = this.selectpageObj.id;
       this.pageheader = [];
       this.pageloading = true;
       this.$api
@@ -251,7 +266,7 @@ export default {
         .then(
           (res) => {
             const { code, message, result } = res;
-            // console.log("拿到的数据", result);
+            if (pageId !== this.$route.params.pageId) return;
             if (code == 0) {
               if (result) {
                 this.setwidgetdata(result);

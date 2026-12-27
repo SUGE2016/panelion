@@ -5,6 +5,7 @@ import http.client
 import http.server
 import importlib.util
 import os
+import re
 from pathlib import Path
 import threading
 
@@ -52,7 +53,7 @@ def main():
         demo = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(demo)
         demo.BASE = service.base
-        demo.create(service.login()["access_token"])
+        published = demo.create(service.login()["access_token"])
         dist = Path(os.environ.get("KANBAN_VIEWER_DIST", ROOT / "maps-flexible-kanban-viewer/dist"))
         if not (dist / "index.html").is_file():
             raise FileNotFoundError("Build Viewer before running the browser test")
@@ -104,13 +105,50 @@ def main():
                 try:
                     page = browser.new_page(viewport={"width": 1440, "height": 1000})
                     errors = []
+                    messages = []
+                    page.on(
+                        "request",
+                        lambda req: messages.append(req.url)
+                        if "/api/message/" in req.url
+                        else None,
+                    )
                     page.on("pageerror", lambda error: errors.append(str(error)))
                     page.goto(f"http://127.0.0.1:{server.server_port}/#/login")
                     page.get_by_placeholder("用户名", exact=True).fill("admin")
                     page.get_by_placeholder("密码", exact=True).fill(service.password)
                     page.get_by_role("button", name="登录", exact=True).click()
-                    page.get_by_text("通用生产看板", exact=True).click(timeout=30000)
+                    card = page.get_by_text("通用生产看板", exact=True)
+                    expect(card).to_be_visible(timeout=30000)
+                    assert not messages, messages
+                    base = page.url.split("#")[0]
+                    link = base + "#/app/" + published["page_id"]
                     dashboard = page.locator("hqit-demo-dashboard")
+                    page.goto(link)
+                    expect(dashboard).to_be_visible(timeout=15000)
+                    selected = "JSON.parse(localStorage.selectAppInfo).id"
+                    assert page.evaluate(selected) == published["app_id"]
+                    page.goto(base + "#/app/missing-page")
+                    unavailable = re.compile("页面不存在或无权访问|Page not found or access denied")
+                    expect(page.locator("#appBody [role=alert]")).to_have_text(unavailable)
+                    expect(dashboard).to_have_count(0)
+                    page.route(
+                        "**/pages/denied-page*", lambda route: route.fulfill(status=403, json={})
+                    )
+                    with page.expect_response(
+                        lambda response: response.status == 403
+                        and "/pages/denied-page" in response.url
+                    ):
+                        page.goto(base + "#/app/denied-page")
+                    expect(page.locator("#appBody [role=alert]")).to_have_text(unavailable)
+                    page.evaluate(
+                        "localStorage.selectAppInfo = JSON.stringify({id:'previous-app'})"
+                    )
+                    page.goto(link)
+                    expect(dashboard).to_be_visible(timeout=15000)
+                    assert page.evaluate(selected) == published["app_id"]
+                    assert not messages, messages
+                    page.goto(base + "#/apps")
+                    card.click(timeout=30000)
                     expect(dashboard.locator(".eyebrow")).to_have_text("Panelion", timeout=30000)
                     expect(dashboard.get_by_role("heading", name="生产运营总览")).to_be_visible(
                         timeout=30000
@@ -122,7 +160,24 @@ def main():
                     screenshot = os.environ.get("KANBAN_SCREENSHOT")
                     if screenshot:
                         page.screenshot(path=screenshot, full_page=True)
+
+                    def configure_messages(route):
+                        response = route.fetch()
+                        route.fulfill(
+                            response=response,
+                            body=response.text() + "\n;window._config.baseUrlMessage='/messages';",
+                        )
+
+                    page.route("**/config.js?*", configure_messages)
+                    page.route(
+                        "**/messages/api/message/unread/count",
+                        lambda route: route.fulfill(json={"code": 0, "result": 3}),
+                    )
                     page.reload()
+                    expect(page.locator(".message-dot .el-badge__content").first).to_have_text("3")
+                    assert messages and all(
+                        url == base + "messages/api/message/unread/count" for url in messages
+                    )
                     expect(dashboard.locator("[data-completed]")).to_have_text("946", timeout=30000)
                     page.set_viewport_size({"width": 768, "height": 1000})
                     expect(dashboard.get_by_role("heading", name="生产运营总览")).to_be_visible()
