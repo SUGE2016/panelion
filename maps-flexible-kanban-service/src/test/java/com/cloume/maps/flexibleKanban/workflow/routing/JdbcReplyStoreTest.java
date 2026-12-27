@@ -5,6 +5,9 @@ import static com.cloume.maps.flexibleKanban.workflow.routing.RequestContext.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.cloume.maps.flexibleKanban.handler.ScopedHandlerAdapter;
+import com.cloume.maps.flexibleKanban.handler.ScopedHandlerAdapter.Confirmation;
+import com.cloume.maps.flexibleKanban.handler.ScopedHandlerAdapter.Prepared;
 import com.zaxxer.hikari.HikariDataSource;
 
 import org.junit.jupiter.api.Test;
@@ -160,5 +163,100 @@ class JdbcReplyStoreTest {
         } finally {
             executor.shutdownNow();
         }
+    }
+
+    @Test
+    void queueAndRegistrationRollBackAsOneWrite() {
+        var db = store();
+        assertThrows(
+                RuntimeException.class, () -> db.enqueue(context("new"), "engine", "target", null));
+        assertNull(db.findRequest("request-new"));
+        db.enqueue(context("new"), "engine", "target", "{}");
+        assertEquals(context("new"), store().findRequest("request-new"));
+    }
+
+    @Test
+    void revocationRemovesOnlyTheUnclaimedInputAcrossRestart() {
+        var db = store();
+        db.enqueue(context("one"), "engine", "target", "{}");
+        db.enqueue(context("two"), "engine", "target", "{}");
+        router(db).revoke(alice, "tab", "one");
+        store().change(
+                        "one",
+                        (tx, jdbc) -> {
+                            assertTrue(tx.revoked());
+                            assertEquals(
+                                    "not_sent", ExecutionControl.state(jdbc, "one").dispatch());
+                            assertEquals(
+                                    List.of("two"),
+                                    jdbc.queryForList(
+                                            "SELECT execution_id FROM workflow_pending",
+                                            String.class));
+                            return null;
+                        });
+    }
+
+    @Test
+    void cancellationDoesNotHoldTheCallbackLockOrOverwriteACommittedResult() {
+        var db = store();
+        var router = router(db);
+        var first = router.register(context("first"), "engine");
+        var second = router.register(context("second"), "engine");
+        for (String id : List.of("first", "second")) {
+            db.change(
+                    id,
+                    (tx, jdbc) -> {
+                        jdbc.update("INSERT INTO workflow_dispatch VALUES(?,'accepted')", id);
+                        jdbc.update("INSERT INTO workflow_control VALUES(?,'fixed',1,'NONE')", id);
+                        return null;
+                    });
+        }
+        var attempts = new java.util.concurrent.atomic.AtomicInteger();
+        var reply = new Result("final", 1, Kind.COMPLETED, "done", "{}");
+        var engine =
+                new ScopedHandlerAdapter.Control() {
+                    public boolean canCancel() {
+                        return true;
+                    }
+
+                    public Confirmation cancel(RequestContext context) {
+                        attempts.incrementAndGet();
+                        if (context.executionId().equals("first")) {
+                            router.accept("first", "engine", first.capability(), reply);
+                            return Confirmation.CANCELLED;
+                        }
+                        throw new IllegalStateException("Lost acknowledgement");
+                    }
+
+                    public Confirmation verify(RequestContext context) {
+                        return Confirmation.CANCELLED;
+                    }
+                };
+        java.util.function.BiFunction<RequestContext, String, Prepared> resolve =
+                (context, ref) -> {
+                    assertEquals("fixed", ref);
+                    return new Prepared("engine", (c, i, t, r) -> fail("Must not start"), engine);
+                };
+        var control = new ExecutionControl(db, router, resolve);
+        assertEquals("COMPLETED", control.cancel(alice, "tab", "first", false).get("outcome"));
+        assertEquals(
+                "CANCEL_REQUESTED",
+                control.cancel(alice, "tab", "second", false).get("cancellation"));
+        var reopened = store();
+        var afterRestart = new ExecutionControl(reopened, router(reopened), resolve);
+        assertEquals(
+                "CANCEL_REQUESTED",
+                afterRestart.cancel(alice, "tab", "second", false).get("cancellation"));
+        assertEquals("CANCELLED", afterRestart.verify(alice, "tab", "second").get("outcome"));
+        assertEquals(
+                "CANCELLED",
+                afterRestart.cancel(alice, "tab", "second", false).get("cancellation"));
+        assertEquals(2, attempts.get());
+        assertEquals(
+                Code.CONFLICT,
+                assertThrows(
+                                Rejected.class,
+                                () -> router.accept("second", "engine", second.capability(), reply))
+                        .code());
     }
 }

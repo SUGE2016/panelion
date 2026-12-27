@@ -102,10 +102,25 @@ kanban:
 
 同一登录会话可用 `GET /api/v2/workflow/executions/{id}?subscription-id=...` 查询原订阅的执行进度。返回 `executionId`、派发状态 `dispatch`、结果状态 `outcome`、最新结果序号 `sequence` 和截止时间 `deadline`。权限与结果重放一致。
 
-- 派发状态包括 `dispatching`、`accepted`、`rejected`、`unknown`。Node-RED 入口须返回 HTTP 202 和 `{"accepted":true}`，兼容空的 202。回执丢失或无法确认时保留 `unknown`，相同请求键不会触发二次执行。
+- 派发状态包括 `queued`、`dispatching`、`accepted`、`rejected`、`unknown`、`not_sent`。Node-RED 入口须返回 HTTP 202 和 `{"accepted":true}`，兼容空的 202。回执丢失或无法确认时保留 `unknown`，相同请求键不会触发二次执行。
 - 结果状态包括 `PENDING`、`PROGRESS`、`COMPLETED`、`FAILED`、`EXPIRED`，由 Panelion 已收到的回调与执行截止时间确定。派发未确认时仍可能收到终态。超时表示回传窗口结束，外部工作流可能仍在运行。
 
-回调示例：
+### 启动查证与取消
+
+下表路径相对 `/api/v2/workflow`。查询要求原登录会话、有效订阅和当前读取权限。查证与取消还需原 App 的执行权限、处理器授权和有效发布版本。
+
+| 操作 | HTTP 调用 | 语义 |
+|---|---|---|
+| 首次请求丢失响应 | `GET /requests?subscription-id=...&client-request-id=...` | 按原请求键读取状态，未找到返回 404，不创建执行 |
+| 核实引擎是否受理 | `POST /executions/{id}/verifications?subscription-id=...` | 只向原适配器查证，核对操作、请求及执行身份。无法确认时保留原状态 |
+| 取消一次执行 | `POST /executions/{id}/cancellations`，正文 `{"subscriptionId":"..."}` | 待派发可直接取消。已派发需引擎确认，未支持时返回 409 和 `CANCELLATION_UNSUPPORTED` |
+| 仅停止回执 | 同一取消接口，正文增加 `"deliveryOnly":true` | 对已派发请求关闭该执行的实时投递和后续回调，保留先前的授权历史。外部业务可以继续 |
+
+`startConfirmed` 表示已取得受理确认或收到经过验证的结果。取消状态 `cancellation` 为 `NONE`、`CANCEL_REQUESTED`、`CANCELLED`、`DELIVERY_STOPPED` 或 `UNCONFIRMED`。只有确认未发送或引擎确认中止，结果状态才为 `CANCELLED`。取消期间先到的终态有效，取消未获确认。重复取消不会重复调用引擎。
+
+执行记录与待派发输入在同一事务中保存。待发输入受业务数据库访问规则保护，领取或撤销后从待发表移除。领取时生成一次性回调凭据，数据库只保存其摘要。重启后复核会话、授权、发布版本、输入摘要和引擎目标，仅续发尚未领取的任务。领取后超过 30 秒没有派发结论时显示 `unknown`，保留原执行号并等待查证或回执。外部副作用仍须由引擎按执行号去重。
+
+### 回调示例
 
 ```json
 {"id":"result-id","sequence":1,"kind":"COMPLETED","output":"calculated","json":"{\"value\":14}"}

@@ -130,43 +130,53 @@ public class NodeRedWorkflowProvider extends AbstractWorkflowProvider implements
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Invalid configured workflow endpoint");
     }
 
+    private JSONObject inspect(String path, String target) {
+        var headers = new HttpHeaders();
+        if (token != null && !token.isBlank()) headers.setBearerAuth(token);
+        String url = startUrl + path + "handler=" + java.net.URLEncoder.encode(target, StandardCharsets.UTF_8);
+        return http.execute(url, HttpMethod.GET,
+            request -> request.getHeaders().putAll(headers),
+            response -> {
+                if (response.getStatusCode().value() != 200)
+                    throw new java.io.IOException("Workflow metadata unavailable");
+                byte[] bytes = response.getBody().readNBytes(4097);
+                if (bytes.length > 4096) throw new java.io.IOException("Workflow metadata too large");
+                return JSON.parseObject(new String(bytes, StandardCharsets.UTF_8));
+            });
+    }
+
     private Prepared prepareDispatch(HandlerDescriptor handler, JSONObject config) {
+        String target = handler.executionTarget();
         String workflowRevision = config == null ? null : config.getString("workflowRevision");
         if (workflowRevision != null) {
-            HttpHeaders manifestHeaders = new HttpHeaders();
-            if (token != null && !token.isBlank())
-                manifestHeaders.setBearerAuth(token);
             String actual;
             try {
-                String manifestUrl =
-                        startUrl
-                                + "/manifest?handler="
-                                + java.net.URLEncoder.encode(
-                                        handler.executionTarget(), StandardCharsets.UTF_8);
-                JSONObject manifest =
-                        http.execute(
-                                manifestUrl,
-                                HttpMethod.GET,
-                                request -> request.getHeaders().putAll(manifestHeaders),
-                                response -> {
-                                    if (!response.getStatusCode().is2xxSuccessful())
-                                        throw new java.io.IOException("Manifest unavailable");
-                                    byte[] bytes = response.getBody().readNBytes(4097);
-                                    if (bytes.length > 4096)
-                                        throw new java.io.IOException("Manifest too large");
-                                    return JSON.parseObject(
-                                            new String(bytes, StandardCharsets.UTF_8));
-                                });
-                actual = manifest.getString("revision");
+                actual = inspect("/manifest?", target).getString("revision");
             } catch (RuntimeException unavailable) {
                 throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Workflow manifest unavailable");
             }
             if (!workflowRevision.equals(actual))
-                throw new ResponseStatusException(
-                        HttpStatus.CONFLICT, "Workflow deployment changed; verify and republish");
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Workflow deployment changed; verify and republish");
         }
         return new Prepared(engineUser, (context, input, ticket, reply) ->
-                send(handler, workflowRevision, context, input, ticket));
+                send(handler, workflowRevision, context, input, ticket), new Control() {
+            public String destination() { return startUrl; }
+
+            public Confirmation verify(RequestContext context) {
+                if (token == null || token.isBlank()) return Confirmation.UNKNOWN;
+                try {
+                    var proof = inspect("/status?executionId=" + context.executionId() + "&", target);
+                    if (Boolean.TRUE.equals(proof.get("accepted"))
+                            && target.equals(proof.get("handler"))
+                            && context.executionId().equals(proof.get("executionId"))
+                            && context.requestId().equals(proof.get("requestId")))
+                        return Confirmation.ACCEPTED;
+                } catch (RuntimeException unavailable) {
+                    // A missing or unreachable runtime cannot prove the request was never received.
+                }
+                return Confirmation.UNKNOWN;
+            }
+        });
     }
 
     private void send(HandlerDescriptor handler, String workflowRevision, RequestContext context,

@@ -1,16 +1,24 @@
 """Real HTTP and raw SSE authorization tests for scoped workflow replies."""
 
+import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
+import os
+import sqlite3
+import time
+import urllib.parse
+import uuid
 import threading
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from service_fixture import ServiceFixture, free_port
 
 
-def main():
+def main(database_options=None):
     captured = []
     acknowledgement = [202, b""]
+    proofs = []
+    mismatched = [False]
     tab = {"id": "double", "type": "tab", "label": "Double"}
     handler_id = "bd8ededa-312b-48d3-9895-bbf526096220"
     tab["info"] = json.dumps({"kanban": {"namespace": "math", "handlerId": handler_id}})
@@ -38,6 +46,27 @@ def main():
                 self.send_response(200)
                 self.end_headers()
                 self.wfile.write(json.dumps(flows).encode())
+                return
+            if self.path.startswith("/execute/status?"):
+                assert self.headers.get("Authorization") == "Bearer test-engine-ingress"
+                params = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                proof = next(
+                    item for item in captured if item["executionId"] == params["executionId"][0]
+                )
+                assert proof["handler"] == params["handler"][0]
+                proofs.append(proof["executionId"])
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(
+                    json.dumps(
+                        {
+                            "accepted": True,
+                            "handler": proof["handler"],
+                            "executionId": proof["executionId"],
+                            "requestId": "different" if mismatched[0] else proof["requestId"],
+                        }
+                    ).encode()
+                )
                 return
             manifests.append(self.path)
             pause_first("manifest")
@@ -72,15 +101,20 @@ def main():
     thread = threading.Thread(target=engine.serve_forever, daemon=True)
     thread.start()
     try:
+        previous = os.environ.get("KANBAN_PREVIOUS_SERVICE_JAR") if database_options else None
         with ServiceFixture(
             {
+                **(database_options or {}),
                 "KANBAN_ACCESS_MODE": "controlled",
                 "KANBAN_WORKFLOW_TYPE": "nodered",
                 "KANBAN_WORKFLOW_BASE_URL": f"http://127.0.0.1:{engine.server_port}",
                 "KANBAN_WORKFLOW_START_URL": f"http://127.0.0.1:{engine.server_port}/execute",
                 "KANBAN_WORKFLOW_TOKEN": "test-engine-ingress",
-            }
+            },
+            jar=previous,
         ) as service:
+            if previous:
+                service.restart(jar=os.environ["KANBAN_TEST_JAR"])
             admin = service.login()["access_token"]
 
             def call(path, method="GET", body=None, token=admin, status=200):
@@ -575,7 +609,112 @@ def main():
                 "PASS: invalid output rejected without persistence; invalid Schema publish preserves prior snapshot",
                 flush=True,
             )
-            # Database restart preserves results and subscriptions without replaying engine starts.
+
+            def endpoint(receipt):
+                return base + "/executions/" + receipt["executionId"]
+
+            def status_of(receipt):
+                return call(endpoint(receipt) + "?subscription-id=" + a["id"], token=alice)
+
+            def cancel(receipt, delivery=True, user=alice, subscription=a, status=200):
+                return call(
+                    endpoint(receipt) + "/cancellations",
+                    "POST",
+                    {"subscriptionId": subscription["id"], "deliveryOnly": delivery},
+                    user,
+                    status,
+                )
+
+            def verify(receipt, user=alice, status=200):
+                return call(
+                    endpoint(receipt) + "/verifications?subscription-id=" + a["id"],
+                    "POST",
+                    {},
+                    user,
+                    status,
+                )
+
+            lookup = base + "/requests?subscription-id=" + a["id"] + "&client-request-id="
+            assert call(lookup + "one", token=alice)["executionId"] == first["executionId"]
+            call(lookup + "absent", token=alice, status=404)
+            call(lookup + "one", token=bob, status=403)
+            cancel(first, status=403)  # Its original UUID grant is still revoked.
+            call(grants, "PUT", [handler_id])
+            cancel(first, status=409)
+            pending = start(alice, a, request="stop")
+            cancel(pending, user=bob, status=403)
+            cancel(pending, subscription=other_tab, status=403)
+            assert (
+                cancel(pending, delivery=False, status=409)["errorCode"]
+                == "CANCELLATION_UNSUPPORTED"
+            )
+            assert status_of(pending)["cancellation"] == "NONE"
+            active_stream = urllib.request.Request(
+                service.base + endpoint(pending) + "/stream?subscriptionId=" + a["id"],
+                headers={"Authorization": "Bearer " + alice, "Accept": "text/event-stream"},
+            )
+            with urllib.request.urlopen(active_stream, timeout=10) as stream:
+                stopped = cancel(pending)
+                assert b'"result"' not in stream.read()
+            assert (
+                stopped["cancellation"] == "DELIVERY_STOPPED" and stopped["outcome"] != "CANCELLED"
+            )
+            assert cancel(pending) == stopped
+            assert callback(3, value={"value": 14})[0] == 409
+            assert not history(alice, a, pending["executionId"])
+            call(endpoint(pending) + "/stream?subscriptionId=" + a["id"], token=alice, status=409)
+
+            if database_options:
+                service.restart()
+                assert status_of(first)["outcome"] == "COMPLETED"
+                assert status_of(pending)["cancellation"] == "DELIVERY_STOPPED"
+                assert len(captured) == 4
+                print(
+                    "PASS: isolated server database, persisted completion and cancellation after restart"
+                )
+                return
+
+            # Capture both crash boundaries in the existing isolated SQLite fixture. No live
+            # request is replaced: these IDs represent new intents at the last committed state.
+            service.stop_service()
+            with sqlite3.connect(service.directory / "test.db") as db:
+                template, engine_identity, destination = db.execute(
+                    "SELECT e.context_json,e.engine_identity,c.destination FROM workflow_reply_execution e "
+                    "JOIN workflow_control c ON e.execution_id=c.execution_id WHERE e.execution_id=?",
+                    (first["executionId"],),
+                ).fetchone()
+
+                def interrupted(state, key, payload=None, due=0):
+                    context = json.loads(template)
+                    execution = str(uuid.uuid4())
+                    context.update(requestId=key, executionId=execution)
+                    db.execute(
+                        "INSERT INTO workflow_reply_execution VALUES(?,?,?,?,?,0)",
+                        (execution, key, json.dumps(context), "pending", engine_identity),
+                    )
+                    db.execute("INSERT INTO workflow_dispatch VALUES(?,?)", (execution, state))
+                    db.execute(
+                        "INSERT INTO workflow_control VALUES(?,?,0,'NONE')",
+                        (execution, destination),
+                    )
+                    if payload:
+                        db.execute(
+                            "INSERT INTO workflow_pending VALUES(?,?,?)",
+                            (execution, due, json.dumps(payload, separators=(",", ":"))),
+                        )
+                    return context
+
+                queued = interrupted("queued", "queued", {"quantity": 7})
+                unsent = interrupted(
+                    "queued", "cancel-queued", {"quantity": 7}, int(time.time() * 1000) + 300000
+                )
+                corrupt = interrupted("queued", "corrupt", {"quantity": 9})
+                moved = interrupted("queued", "moved", {"quantity": 7})
+                db.execute(
+                    "UPDATE workflow_control SET destination='replaced' WHERE execution_id=?",
+                    (moved["executionId"],),
+                )
+                uncertain = interrupted("dispatching", "unknown")
             service.restart()
             assert len(history(alice, a, first["executionId"])) == 1
             restored = call(
@@ -583,7 +722,30 @@ def main():
                 token=alice,
             )
             assert restored["outcome"] == "COMPLETED" and restored["sequence"] == 1
-            assert len(captured) == 3
+            assert status_of(pending)["cancellation"] == "DELIVERY_STOPPED"
+            assert cancel(unsent, delivery=False)["outcome"] == "CANCELLED"
+            assert cancel(unsent, delivery=False)["dispatch"] == "not_sent"
+            assert status_of(uncertain)["dispatch"] == "unknown"
+            for _ in range(120):
+                if (
+                    status_of(queued)["dispatch"] == "accepted"
+                    and status_of(corrupt)["dispatch"] == "rejected"
+                    and status_of(moved)["dispatch"] == "rejected"
+                ):
+                    break
+                time.sleep(0.1)
+            else:
+                raise AssertionError("Queue did not settle after restart")
+            assert len(captured) == 5, len(captured)
+            assert captured[4]["executionId"] == queued["executionId"]
+            assert callback(4, value={"value": 14})[0] == 200
+            assert status_of(queued)["outcome"] == "COMPLETED"
+            with sqlite3.connect(service.directory / "test.db") as db:
+                assert db.execute("SELECT count(*) FROM workflow_pending").fetchone()[0] == 0
+            print(
+                "PASS: authorized cancellation, stopped streams and restart of unclaimed work only",
+                flush=True,
+            )
 
             # Exercise both HTTP calls. An in-flight duplicate must reuse the same execution,
             # even when two requests race between the initial lookup and registration.
@@ -632,17 +794,30 @@ def main():
                 state = call(status_url, token=alice)
                 assert state["dispatch"] == "unknown" and state["outcome"] == "PENDING"
                 assert "callbackKey" not in state
+                if code == 200:
+                    verify(receipt, bob, 403)
+                    assert not proofs
+                    mismatched[0] = True
+                    assert verify(receipt)["dispatch"] == "unknown"
+                    mismatched[0] = False
+                    assert verify(receipt)["dispatch"] == "accepted"
+                    assert verify(receipt)["startConfirmed"]
+                    assert len(proofs) == 2 and len(captured) == before + 1
+                    assert start(alice, a, request=key)["state"] == "accepted"
             # A late, verified callback settles the outcome without changing the transport history.
             assert callback(before, value={"value": 14})[0] == 200
             state = call(status_url, token=alice)
             assert state["dispatch"] == "unknown" and state["outcome"] == "COMPLETED"
             assert state["sequence"] == 1 and len(captured) == before + 1
+            assert state["startConfirmed"]
             print(
                 "PASS: uncertain acknowledgements, deduplication, late results and status after restart",
                 flush=True,
             )
             call("/api/access/apps/" + apps[0]["id"] + "/grants/alice", "PUT", [])
             call(status_url, token=alice, status=403)
+            cancel(receipt, status=403)
+            verify(receipt, status=403)
             history(alice, a, first["executionId"], 403)
             assert callback(1)[0] == 403
             call("/auth/logout", "POST", token=bob)
@@ -658,4 +833,17 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--database",
+        choices=("postgres", "mysql"),
+        help="Run the restart subset in a disposable Docker database",
+    )
+    args = parser.parse_args()
+    if args.database:
+        from test_database_upgrade import database
+
+        with database(args.database) as options:
+            main(options)
+    else:
+        main()

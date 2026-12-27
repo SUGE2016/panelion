@@ -6,11 +6,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 
 import javax.sql.DataSource;
@@ -41,6 +43,22 @@ public final class JdbcReplyStore implements Store {
                         + " NOT NULL, capability_hash VARCHAR(256) NOT NULL, engine_identity"
                         + " VARCHAR(256) NOT NULL, revoked INTEGER NOT NULL DEFAULT 0)");
             sql.executeUpdate(
+                    "CREATE TABLE IF NOT EXISTS workflow_dispatch (execution_id VARCHAR(128)"
+                            + " PRIMARY KEY, state VARCHAR(32) NOT NULL)");
+            sql.executeUpdate(
+                    "CREATE TABLE IF NOT EXISTS workflow_control (execution_id VARCHAR(128) PRIMARY"
+                            + " KEY, destination VARCHAR(64) NOT NULL, claimed_at BIGINT NOT NULL,"
+                            + " cancellation VARCHAR(32) NOT NULL)");
+            String bodyType =
+                    connection.getMetaData().getDatabaseProductName().equals("MySQL")
+                            ? "MEDIUMTEXT"
+                            : "TEXT";
+            sql.executeUpdate(
+                    "CREATE TABLE IF NOT EXISTS workflow_pending (execution_id VARCHAR(128) PRIMARY"
+                            + " KEY, due_at BIGINT NOT NULL, payload "
+                            + bodyType
+                            + " NOT NULL)");
+            sql.executeUpdate(
                     "CREATE TABLE IF NOT EXISTS workflow_reply_result (execution_id VARCHAR(256)"
                         + " NOT NULL, result_id VARCHAR(256) NOT NULL, sequence_number BIGINT NOT"
                         + " NULL, kind VARCHAR(32) NOT NULL, output_name VARCHAR(256) NOT NULL,"
@@ -68,12 +86,19 @@ public final class JdbcReplyStore implements Store {
 
     @Override
     public void create(Execution execution) {
-        try (Connection connection = source.getConnection();
-                PreparedStatement sql =
-                        connection.prepareStatement(
-                                "INSERT INTO workflow_reply_execution"
-                                    + " (execution_id,request_id,context_json,capability_hash,engine_identity)"
-                                    + " VALUES (?,?,?,?,?)")) {
+        atomic(
+                connection -> {
+                    insert(connection, execution);
+                    return null;
+                });
+    }
+
+    private void insert(Connection connection, Execution execution) throws SQLException {
+        try (PreparedStatement sql =
+                connection.prepareStatement(
+                        "INSERT INTO workflow_reply_execution"
+                            + " (execution_id,request_id,context_json,capability_hash,engine_identity)"
+                            + " VALUES (?,?,?,?,?)")) {
             sql.setString(1, execution.context().executionId());
             sql.setString(2, execution.context().requestId());
             sql.setString(3, json.writeValueAsString(execution.context()));
@@ -82,30 +107,64 @@ public final class JdbcReplyStore implements Store {
             sql.executeUpdate();
         } catch (SQLException error) {
             if (error.getErrorCode() == 19
-                    || (error.getSQLState() != null && error.getSQLState().startsWith("23"))) {
+                    || (error.getSQLState() != null && error.getSQLState().startsWith("23")))
                 throw new Rejected(Code.CONFLICT);
-            }
-            throw failure(error);
+            throw error;
         } catch (java.io.IOException error) {
             throw failure(error);
         }
     }
 
+    private static JdbcTemplate session(Connection connection) {
+        return new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+    }
+
+    /** Record the intent without storing a reusable callback secret. */
+    void enqueue(RequestContext context, String engine, String destination, String payload) {
+        atomic(
+                connection -> {
+                    insert(connection, new Execution(context, "pending", engine));
+                    var db = session(connection);
+                    String id = context.executionId();
+                    db.update(
+                            "INSERT INTO workflow_dispatch(execution_id,state) VALUES(?,'queued')",
+                            id);
+                    db.update(
+                            "INSERT INTO"
+                                + " workflow_control(execution_id,destination,claimed_at,cancellation)"
+                                + " VALUES(?,?,0,'NONE')",
+                            id,
+                            destination);
+                    db.update(
+                            "INSERT INTO workflow_pending(execution_id,due_at,payload)"
+                                    + " VALUES(?,?,?)",
+                            id,
+                            System.currentTimeMillis() + 5000,
+                            payload);
+                    return null;
+                });
+    }
+
+    /**
+     * Lifecycle changes share the same per-execution lock as callback validation and persistence.
+     */
+    <T> T change(String id, BiFunction<Transaction, JdbcTemplate, T> action) {
+        return atomic(
+                connection -> locked(connection, id, tx -> action.apply(tx, session(connection))));
+    }
+
     @Override
     public <T> T transaction(String id, Function<Transaction, T> operation) {
-        if (transactions != null) {
-            return transactions.execute(
-                    status ->
-                            new JdbcTemplate(source)
-                                    .execute(
-                                            (ConnectionCallback<T>)
-                                                    connection ->
-                                                            locked(connection, id, operation)));
-        }
+        return atomic(connection -> locked(connection, id, operation));
+    }
+
+    private <T> T atomic(ConnectionCallback<T> work) {
+        if (transactions != null)
+            return transactions.execute(status -> new JdbcTemplate(source).execute(work));
         try (Connection connection = source.getConnection()) {
             connection.setAutoCommit(false);
             try {
-                T result = locked(connection, id, operation);
+                T result = work.doInConnection(connection);
                 connection.commit();
                 return result;
             } catch (RuntimeException | SQLException error) {
@@ -141,13 +200,16 @@ public final class JdbcReplyStore implements Store {
         private final String id;
         private final Execution execution;
         private boolean revoked;
+        private final boolean stopped;
 
         Row(Connection connection, String id) throws SQLException {
             this.connection = connection;
             this.id = id;
             try (PreparedStatement sql =
                     connection.prepareStatement(
-                            "SELECT * FROM workflow_reply_execution WHERE execution_id=?")) {
+                            "SELECT e.*, c.cancellation FROM workflow_reply_execution e LEFT JOIN"
+                                    + " workflow_control c ON e.execution_id=c.execution_id WHERE"
+                                    + " e.execution_id=?")) {
                 sql.setString(1, id);
                 try (ResultSet row = sql.executeQuery()) {
                     if (!row.next()) throw new Rejected(Code.NOT_FOUND);
@@ -163,12 +225,18 @@ public final class JdbcReplyStore implements Store {
                         throw failure(error);
                     }
                     revoked = row.getInt("revoked") != 0;
+                    String state = row.getString("cancellation");
+                    stopped = "CANCELLED".equals(state) || "DELIVERY_STOPPED".equals(state);
                 }
             }
         }
 
         public Execution execution() {
             return execution;
+        }
+
+        public boolean stopped() {
+            return stopped;
         }
 
         public boolean revoked() {
@@ -181,6 +249,11 @@ public final class JdbcReplyStore implements Store {
                             "UPDATE workflow_reply_execution SET revoked=1 WHERE execution_id=?")) {
                 sql.setString(1, id);
                 sql.executeUpdate();
+                var db = session(connection);
+                if (db.update("DELETE FROM workflow_pending WHERE execution_id=?", id) == 1)
+                    db.update(
+                            "UPDATE workflow_dispatch SET state='not_sent' WHERE execution_id=?",
+                            id);
                 revoked = true;
             } catch (SQLException error) {
                 throw failure(error);

@@ -25,21 +25,26 @@ public class PanelSnapshotMigration implements ApplicationRunner {
         boolean mysql = jdbc.execute((ConnectionCallback<Boolean>) connection ->
                 "MySQL".equals(connection.getMetaData().getDatabaseProductName()));
         String schema = mysql ? "database()" : "current_schema()";
+        widen(mysql, schema, "panel_for_page_client", List.of("component_ids", "styles_string"));
+        widen(mysql, schema, "page_route", List.of("data_string"));
+        widen(mysql, schema, "page_route_client", List.of("data_string"));
+    }
+
+    private void widen(boolean mysql, String schema, String table, List<String> columns) {
         List<String> legacy = jdbc.queryForList(
                 """
                 select column_name from information_schema.columns
-                where table_name = 'panel_for_page_client'
-                  and column_name in ('component_ids', 'styles_string')
+                where table_name = ?
                   and data_type in ('varchar', 'character varying')
                   and character_maximum_length = 255
                   and table_schema = %s
                 """.formatted(schema),
-                String.class);
-        for (String column : List.of("component_ids", "styles_string")) {
+                String.class, table);
+        for (String column : columns) {
             if (legacy.contains(column)) {
                 String change = mysql ? "modify column " + column + " text"
                         : "alter column " + column + " type text";
-                jdbc.execute("alter table panel_for_page_client " + change);
+                jdbc.execute("alter table " + table + " " + change);
             }
         }
     }

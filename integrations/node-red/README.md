@@ -97,6 +97,12 @@ python scripts/test_node_red_plugin.py
 
 旧绑定未设置 workflowRevision 时保留原执行行为；设置后摘要接口不可用返回 503，不放行执行。查询禁止重定向、连接超时 5 秒、读取超时 10 秒、响应上限 4 KiB。新字段不需要数据库迁移，也不引入运行依赖或第三方源码副本。
 
+## 启动查证与回调重试
+
+服务端使用原连接的入口令牌调用 `GET /panelion/execute/status?handler=...&executionId=...`。运行时返回匹配的操作、请求号、执行号和受理确认。记录仅保留到执行截止时间，重启或重新部署后可能无法查证。缺少记录时保留未知状态，禁止据此重新启动业务。
+
+Reply 节点遇到网络中断、429 或服务端错误时，使用相同结果 ID、序号与内容最多重试两次，受原始截止时间限制。权限错误、冲突和无效结果立即结束。流程已进入 Node-RED 后可在 Panelion 显式停止该执行的回执，通用流程中的外部动作仍可能继续。
+
 ## Creator 嵌入与登录
 
 服务端配置 `KANBAN_WORKFLOW_EDITOR_URL=https://flows.example/red/`。Creator 通过 `/api/access/apps/{appId}/editor` 获取地址：必须已登录、App 存在且同时具有 read/edit。默认 shared 模式仍保留共享权限。地址仅允许 HTTPS（本机开发允许 loopback HTTP），不接受用户名密码、query 或 fragment。
