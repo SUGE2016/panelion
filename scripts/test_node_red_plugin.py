@@ -666,6 +666,10 @@ def main():
                         "south.calculate",
                     }
                     assert all(c["token"] not in json.dumps(choices) for c in connections)
+                    assert all(
+                        h["workflowCapabilities"] == ["REVISION_GUARD", "START", "STATUS"]
+                        for h in choices
+                    )
                     second = call(
                         "/widgets",
                         "POST",

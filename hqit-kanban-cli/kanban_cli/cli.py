@@ -3,7 +3,7 @@ import getpass
 import json
 import sys
 
-from kanban_cli import __version__
+from kanban_cli import __version__, workflow
 from kanban_cli.client import DEFAULT_BASE, KanbanError, KanbanClient, clear_session, load_session, login, logout
 from kanban_cli.mcp import serve
 
@@ -86,6 +86,7 @@ def main(argv=None):
     p.add_argument("--query", default="{}", help="查询参数 JSON 对象")
     p.add_argument("--data", default="null", help="请求体 JSON")
 
+    workflow.add_parser(sub)
     sub.add_parser("mcp", help="stdio MCP，复用同一套命令。不提示登录")
 
     args = parser.parse_args(argv)
@@ -116,6 +117,8 @@ def _run(args):
             clear_session()
         return {"ok": True}
     client = _client()
+    if args.cmd == "workflow":
+        return workflow.from_cli(client, args)
     if args.cmd == "api":
         return client.api(args.method, args.path, json.loads(args.query), json.loads(args.data))
     if args.cmd == "apps":

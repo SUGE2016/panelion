@@ -70,6 +70,7 @@ class WorkflowEnginesTest {
         var catalog = registry(engines(null, new Local("local"))).catalog();
         var handler = catalog.require(new HandlerScope(false, Set.of(HANDLER)), HANDLER);
         assertSame(handler, catalog.resolve("local.calculate"));
+        assertEquals(List.of("START"), handler.getWorkflowCapabilities());
         assertNull(catalog.resolve("calculate"));
         assertNull(
                 catalog.grant(
