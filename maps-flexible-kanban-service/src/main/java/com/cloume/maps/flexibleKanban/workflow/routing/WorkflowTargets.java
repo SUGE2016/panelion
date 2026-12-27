@@ -135,17 +135,24 @@ public class WorkflowTargets {
                             widget.getId(),
                             Objects.toString(widget.getWidgetName(), widget.getId()));
             }
+        var scope = access.handlerScope(appId);
+        if (!scope.shared() && scope.ids().isEmpty())
+            return result("bindings", List.of(), false, cursor);
         var result =
                 bindings.findAll(
                         (root, q, cb) ->
                                 cb.and(
                                         cb.equal(root.get("appId"), appId),
                                         cb.equal(root.get("fromPageId"), pageId),
+                                        scope.shared()
+                                                ? cb.conjunction()
+                                                : root.get("handler").in(scope.ids()),
                                         cb.isFalse(root.get("isRemoved")),
                                         cb.isTrue(root.get("enabled"))),
                         pageable);
         List<Map<String, Object>> items = new ArrayList<>();
         for (var binding : result.getContent()) {
+            if (!scope.allows(binding.getHandler())) continue;
             if (!names.containsKey(binding.getWidgetId()) || binding.getHandler() == null) continue;
             JSONObject data;
             try {

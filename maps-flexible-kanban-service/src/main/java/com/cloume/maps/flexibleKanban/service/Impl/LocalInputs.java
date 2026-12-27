@@ -3,8 +3,10 @@ package com.cloume.maps.flexibleKanban.service.Impl;
 import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
+import com.cloume.maps.flexibleKanban.handler.WidgetPorts;
 import com.cloume.maps.flexibleKanban.model.PanelWidgetRelation;
 import com.cloume.maps.flexibleKanban.model.Widget;
+import com.cloume.maps.flexibleKanban.security.access.AppAccess;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -23,7 +25,7 @@ final class LocalInputs {
         this.load = load;
     }
 
-    void validate(List<PanelWidgetRelation> rows) {
+    void validate(List<PanelWidgetRelation> rows, AppAccess.HandlerScope scope) {
         for (PanelWidgetRelation row : rows) {
             if (!Boolean.TRUE.equals(row.getIsRemoved())) instances.put(row.getId(), row);
         }
@@ -32,6 +34,7 @@ final class LocalInputs {
             if (data == null || !data.containsKey("localInputs")) continue;
             if (!(data.get("localInputs") instanceof JSONArray inputs))
                 throw invalid(target, "绑定必须为数组");
+            if (!scope.shared()) WidgetPorts.require(scope, load.apply(target.getWidgetId()), data);
             Set<String> seen = new HashSet<>();
             for (Object part : inputs) {
                 if (!(part instanceof JSONObject input)) throw invalid(target, "绑定格式错误");

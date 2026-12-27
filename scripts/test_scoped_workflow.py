@@ -123,6 +123,7 @@ def main():
                         "data": {},
                     },
                 )
+                call("/api/v1/access/apps/" + app["id"] + "/handler-grants", "PUT", ["double"])
                 binding = call(
                     "/app/event",
                     "POST",
@@ -436,6 +437,33 @@ def main():
             assert callback(0)[0] == 200
             assert len(history(alice, a, first["executionId"])) == 1
             assert callback(0, sequence=2)[0] == 409
+            grants = "/api/v1/access/apps/" + apps[0]["id"] + "/handler-grants"
+            call(grants, "PUT", [])
+            call(
+                base + "/requests",
+                "POST",
+                {
+                    "subscriptionId": a["id"],
+                    "bindingId": bindings[0]["id"],
+                    "clientRequestId": "revoked",
+                    "data": {"quantity": 7},
+                },
+                alice,
+                403,
+            )
+            assert len(captured) == 3
+            # Existing records remain subject to the independent read grant.
+            assert len(history(alice, a, first["executionId"])) == 1
+            assert callback(1)[0] == 403
+            call("/app/publishApp", "POST", {"id": apps[0]["id"]}, status=403)
+            assert not call(
+                "/app/event?published=true&appId=" + apps[0]["id"] + "&pageId=" + pages[0]["id"]
+            )
+            call(grants, "PUT", ["double"])
+            print(
+                "PASS: handler revocation denies publish, start and callback, retains authorized history",
+                flush=True,
+            )
             # Invalid draft schema cannot replace a valid published snapshot.
             old_targets = call(
                 base + "/targets?appId=" + apps[0]["id"] + "&pageId=" + pages[0]["id"]

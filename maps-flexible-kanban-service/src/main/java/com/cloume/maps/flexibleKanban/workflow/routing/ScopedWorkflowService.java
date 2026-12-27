@@ -245,6 +245,7 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
                 || !source.pageId().equals(binding.getFromPageId())
                 || !source.widgetId().equals(binding.getWidgetId())
                 || !bindingRevision.equals(source.revision() + ":" + binding.getId())) return null;
+        if (!access.handlerScope(source.appId()).allows(binding.getHandler())) return null;
         JSONObject data = JSON.parseObject(binding.getDataString());
         JSONObject outputs = data == null ? null : data.getJSONObject("outputs");
         if (outputs == null || outputs.isEmpty() || outputs.size() > 64) return null;

@@ -133,6 +133,7 @@ public class AppServiceImpl implements IAppService {
     public RestResponse<?> publishApp(String appId) {
         try {
             App app = appRepository.getOne(appId);
+            var scope = appAccess.handlerScope(appId);
             // Validate every contract before changing the published snapshot or release version.
             List<MapsPage> mapsPageList = pageRepository.findAllByAppId(appId);
             Map<String, List<PanelForPage>> panels = new HashMap<>();
@@ -147,12 +148,15 @@ public class AppServiceImpl implements IAppService {
                     if (!Boolean.TRUE.equals(panel.getIsRemoved())) rows.addAll(items);
                 }
                 try {
-                    new LocalInputs(id -> widgetRepository.findById(id).orElse(null)).validate(rows);
+                    new LocalInputs(id -> widgetRepository.findById(id).orElse(null)).validate(rows, scope);
                 } catch (IllegalArgumentException invalid) {
                     return RestResponse.bad(-400, invalid.getMessage());
                 }
-                for (PageRoute route : pageRouteRepository.findAllByAppIdAndPageId(appId, page.getId()))
+                for (PageRoute route : pageRouteRepository.findAllByAppIdAndPageId(appId, page.getId())) {
+                    if (Boolean.TRUE.equals(route.getIsRemoved())) continue;
+                    if (!Boolean.FALSE.equals(route.getEnabled())) scope.require(route.getHandler());
                     com.cloume.maps.flexibleKanban.workflow.routing.WorkflowSchema.contract(JSON.parseObject(route.getDataString()));
+                }
             }
             app.setIsNewVersion(false);
             Integer version = app.getReleaseVersion() == null ? 0 : app.getReleaseVersion();
@@ -206,6 +210,8 @@ public class AppServiceImpl implements IAppService {
 
                 }
             }
+        } catch (org.springframework.web.server.ResponseStatusException e) {
+            throw e;
         } catch (Exception e) {
             e.printStackTrace();
             log.error("err:{}", e.getMessage());

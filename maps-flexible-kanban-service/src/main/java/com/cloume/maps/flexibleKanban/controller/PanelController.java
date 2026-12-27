@@ -27,6 +27,11 @@ import java.util.List;
 public class PanelController {
 
     @Autowired
+    private com.cloume.maps.flexibleKanban.security.access.AppAccess access;
+    @Autowired
+    private com.cloume.maps.flexibleKanban.security.access.AppResources resources;
+
+    @Autowired
     private IPanelForPageService panelForPageService;
 
     @GetMapping("")
@@ -35,6 +40,24 @@ public class PanelController {
                                       @ApiParam("list|tree") @RequestParam String view,
                                       @ApiParam("页面id") @RequestParam String id,
                                       @ApiParam("id类型，仅支持 page") @RequestParam String idType) {
+        RestResponse response = panels(type, view, id, idType);
+        if (access.controlled() && response.getResult() != null)
+            filterInputs(response.getResult(), access.handlerScope(resources.page(id)), type == 1);
+        return response;
+    }
+
+    private void filterInputs(Object value, com.cloume.maps.flexibleKanban.security.access.AppAccess.HandlerScope scope, boolean published) {
+        if (value instanceof List<?> list) {
+            for (Object child : list) filterInputs(child, scope, published);
+        } else if (value instanceof PanelForPageView panel) {
+            if (panel.getComponents() != null)
+                for (int i = 0; i < panel.getComponents().size(); i++)
+                    com.cloume.maps.flexibleKanban.handler.WidgetPorts.filter(scope, panel.getComponents().getJSONObject(i), published);
+            filterInputs(panel.getChildren(), scope, published);
+        }
+    }
+
+    private RestResponse panels(int type, String view, String id, String idType) {
         //客户端的查询
         if (type == 1) {
             if (idType.equals("page")) {

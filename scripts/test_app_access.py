@@ -1,13 +1,28 @@
 """Exercise App authorization against an isolated real service in both access modes."""
 
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from service_fixture import ServiceFixture
 
 
-def run(mode):
+class Catalog(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b'{"result":[{"bpmnResourceId":"double"},{"bpmnResourceId":"alternate"}]}')
+
+    def log_message(self, *args):
+        pass
+
+
+def run(mode, catalog_url=""):
     with ServiceFixture(
         {
             "KANBAN_ACCESS_MODE": mode,
             "KANBAN_WORKFLOW_EDITOR_URL": "https://flows.example/red/",
+            "KANBAN_WORKFLOW_TYPE": "bpmn" if catalog_url else "noop",
+            "KANBAN_WORKFLOW_BPMN_CATALOG_URL": catalog_url,
             "KANBAN_SHELL_EMBED_ORIGINS": "https://reports.example,http://localhost:3100",
         }
     ) as service:
@@ -108,9 +123,17 @@ def run(mode):
             call(grant, "PUT", [])
             assert call(menus, token=alice) == []
         endpoint = "/api/access/apps/" + a + "/editor"
+        handlers = "/api/v1/access/apps/" + a + "/handlers"
+        call(handlers, token="", status=401)
+        grants = "/api/v1/access/apps/" + a + "/handler-grants"
+        if mode == "controlled":
+            assert call(handlers) == []
+            call(grants, "PUT", ["navigate", "refresh"])
+        assert {"navigate", "refresh"} <= {h["name"] for h in call(handlers)}
         call(endpoint, token="", status=401)
         assert call(endpoint)["url"] == "https://flows.example/red/"
         if mode == "shared":
+            assert call(handlers, token=alice) == call("/handlers", token=alice)
             assert call(endpoint, token=alice)["enabled"]
             service.service_environment["KANBAN_SHELL_EMBED_ORIGINS"] = ""
             service.restart()
@@ -132,6 +155,7 @@ def run(mode):
         assert [row["id"] for row in call("/app/list", token=alice)] == [a]
         assert [row["id"] for row in call("/app/list", token=bob)] == [b]
         call("/pages/" + pa, token=alice)
+        call(handlers, token=alice, status=403)
         call(endpoint, token=alice, status=403)
         call("/pages/" + pb, token=alice, status=403)
         call("/pages?appId=" + b, token=alice, status=403)
@@ -140,6 +164,14 @@ def run(mode):
         call("/api/access/apps/" + a + "/grants/alice", "PUT", ["manage"], alice, 403)
         call("/api/access/apps/" + a + "/grants/alice", "PUT", ["read", "edit"])
         assert call(endpoint, token=alice)["enabled"]
+        assert call(handlers, token=alice) == call(handlers)
+        call(grants, "PUT", ["refresh"], alice, 403)
+        call(grants, "PUT", ["navigate"])
+        assert [h["name"] for h in call(handlers, token=alice)] == ["navigate"]
+        call(grants, "PUT", [" "], status=400)
+        assert call(grants) == ["navigate"]
+        call("/handlers", token=alice, status=403)
+        call("/api/v1/access/apps/" + b + "/handlers", token=alice, status=403)
         call("/api/access/apps/" + b + "/editor", token=alice, status=403)
         call("/app/package?appId=" + a, token=alice, status=403)
         changed = dict(pages[0], title="Edited")
@@ -160,10 +192,12 @@ def run(mode):
         call("/app/publishApp", "POST", {"id": a}, alice, 403)
         call("/api/access/apps/" + a + "/grants/alice", "PUT", ["read", "edit", "publish"])
         call("/app/publishApp", "POST", {"id": a}, alice)
+        check_handlers(call, a, b, pa, alice, bob)
         call("/workflow/records", token=alice, status=403)
         call("/workflow/records/latest", token=alice, status=403)
         call("/realtime/stream", token=alice, status=403)
         call("/api/access/apps/" + a + "/grants/alice", "PUT", ["read", "manage"])
+        call(handlers, token=alice, status=403)
         call("/api/access/apps/" + a + "/grants/bob", "PUT", ["read"], alice)
         call("/pages/" + pa, token=bob)
         call("/api/access/apps/" + b + "/grants/alice", "PUT", ["read"], alice, 403)
@@ -179,6 +213,88 @@ def run(mode):
         )
 
 
+def check_handlers(call, a, b, page, editor, other):
+    grants = "/api/v1/access/apps/" + a + "/handler-grants"
+    call(grants, "PUT", ["double", "convert", "refresh"])
+    call("/api/v1/access/apps/" + b + "/handler-grants", "PUT", ["alternate", "navigate"])
+
+    def names(app, token):
+        return {h["name"] for h in call("/api/v1/access/apps/" + app + "/handlers", token=token)}
+
+    assert names(a, editor) == {"double", "refresh"}
+    assert names(b, other) == {"alternate", "navigate"}
+
+    def panels(kind):
+        return call(f"/panels?type={kind}&view=list&idType=page&id={page}", token=editor)
+
+    slots = panels(0)
+    slot = next(p["id"] for p in slots if p["parentCode"] is not None and "_back" not in p["code"])
+    bg = next(p["id"] for p in slots if (p.get("extensions") or {}).get("isVirtual"))
+    group = call("/widgetGroups", "POST", {"name": "Test"})
+
+    def place(name, container, events):
+        cat = call(
+            "/widgets/create",
+            "POST",
+            {
+                "name": name,
+                "widgetName": name,
+                "groupName": "Test",
+                "groupId": group["id"],
+                "src": "/test.js",
+                "propertiesString": "{}",
+                "metaString": "{}",
+                "eventsString": json.dumps(events),
+            },
+        )
+        return call(
+            "/widgets",
+            "POST",
+            {"widgetId": cat["id"], "panelId": container, "index": 0, "data": {}},
+            editor,
+        )["id"]
+
+    source = place("Input", slot, {"emits": [{"name": "click"}]})
+    target = place("Scale", bg, {"listens": [{"name": "run", "handlerId": "convert"}]})
+    route = {
+        "eventName": "click",
+        "target": {"appId": a, "pageId": page, "widgetId": source},
+        "data": {},
+    }
+    for denied in ["alternate", "navigate"]:
+        call("/app/event", "POST", dict(route, handler=denied), editor, 403)
+    call("/app/event", "POST", dict(route, handler="double"), editor)
+    update = {
+        "widgetId": target,
+        "panelId": bg,
+        "index": 0,
+        "data": {
+            "localInputs": [{"source": source, "port": "run", "mode": "signal", "event": "click"}]
+        },
+    }
+    call("/widgets", "PUT", update, editor)
+    call("/app/publishApp", "POST", {"id": a}, editor)
+
+    def receiver():
+        return next(c for p in panels(1) for c in p["components"] if c["id"] == target)
+
+    assert receiver()["localInputs"] and receiver()["inputHandlerIds"] == {"run": "convert"}
+    call(grants, "PUT", ["double"])
+    assert not receiver()["localInputs"] and not receiver()["inputHandlerIds"]
+    call("/widgets", "PUT", update, editor, 403)
+    call("/app/publishApp", "POST", {"id": a}, editor, 403)
+    call(grants, "PUT", ["convert"])
+    assert receiver()["localInputs"]
+    call("/app/publishApp", "POST", {"id": a}, editor, 403)
+    assert not names(a, editor) and names(b, other) == {"alternate", "navigate"}
+    print("PASS: BPMN, built-in and local handlers share the same application grants")
+
+
 if __name__ == "__main__":
     run("shared")
-    run("controlled")
+    with ThreadingHTTPServer(("127.0.0.1", 0), Catalog) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            run("controlled", f"http://127.0.0.1:{server.server_port}/catalog")
+        finally:
+            server.shutdown()
