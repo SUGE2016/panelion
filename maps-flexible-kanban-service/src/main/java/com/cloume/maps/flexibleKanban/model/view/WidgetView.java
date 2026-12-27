@@ -13,6 +13,7 @@ import jakarta.persistence.Entity;
  * @date 2022/6/8-16:37
  */
 @Data
+@lombok.EqualsAndHashCode(callSuper = false)
 @Entity
 public class WidgetView extends BaseResource {
 

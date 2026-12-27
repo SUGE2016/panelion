@@ -45,3 +45,39 @@ jobs:
             plutil -lint macos/*.app/Contents/Info.plist
             test -x macos/*.app/Contents/MacOS/maps-flexible-kanban-desktop
           fi
+      - name: Install, start, reinstall and uninstall NSIS
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = (Get-Item 'src-tauri/target/release/bundle/nsis/*-setup.exe').FullName
+          $destination = Join-Path $env:RUNNER_TEMP 'PanelionTest'
+          $binary = Join-Path $destination 'maps-flexible-kanban-desktop.exe'
+          $env:HOME = Join-Path $env:RUNNER_TEMP 'station-home'
+          $settings = Join-Path $env:HOME '.kanban/desktop-config.json'
+          New-Item -ItemType Directory -Path (Split-Path $settings) -Force | Out-Null
+          Set-Content -LiteralPath $settings -Value '{"openBoard":false}' -Encoding utf8NoBOM
+          $before = (Get-FileHash -LiteralPath $settings).Hash
+          foreach ($attempt in 1,2) {
+            $setup = Start-Process -FilePath $installer -ArgumentList "/S /D=$destination" -WindowStyle Hidden -PassThru -Wait
+            if ($setup.ExitCode -ne 0 -or !(Test-Path -LiteralPath $binary)) { throw "NSIS install $attempt failed" }
+            $app = Start-Process -FilePath $binary -WindowStyle Hidden -PassThru
+            if ($app.WaitForExit(5000)) { throw "Desktop exited early with $($app.ExitCode)" }
+            $app.Kill($true)
+            $app.WaitForExit()
+          }
+          $remove = Start-Process -FilePath (Join-Path $destination 'uninstall.exe') -ArgumentList '/S' -WindowStyle Hidden -PassThru -Wait
+          if ($remove.ExitCode -ne 0 -or (Test-Path -LiteralPath $binary)) { throw 'NSIS uninstall failed' }
+          if ((Get-FileHash -LiteralPath $settings).Hash -ne $before) { throw 'Station configuration changed' }
+      - name: Start installed macOS bundle
+        if: runner.os == 'macOS'
+        run: |
+          app="$RUNNER_TEMP/PanelionTest.app"
+          ditto src-tauri/target/release/bundle/macos/*.app "$app"
+          mkdir -p "$RUNNER_TEMP/station-home/.kanban"
+          echo '{"openBoard":false}' > "$RUNNER_TEMP/station-home/.kanban/desktop-config.json"
+          HOME="$RUNNER_TEMP/station-home" "$app/Contents/MacOS/maps-flexible-kanban-desktop" &
+          pid=$!
+          sleep 5
+          kill -0 "$pid"
+          kill "$pid"
+          wait "$pid" || true

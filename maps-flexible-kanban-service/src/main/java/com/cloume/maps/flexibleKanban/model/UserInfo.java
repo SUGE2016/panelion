@@ -10,6 +10,7 @@ import jakarta.persistence.Table;
 
 @Entity
 @Data
+@lombok.EqualsAndHashCode(callSuper = false)
 @NoArgsConstructor
 @Accessors(chain = true)
 @Table(name = "user_info")

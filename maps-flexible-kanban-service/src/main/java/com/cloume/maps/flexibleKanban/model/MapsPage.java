@@ -14,6 +14,7 @@ import jakarta.persistence.Transient;
  */
 @Entity
 @Data
+@lombok.EqualsAndHashCode(callSuper = false)
 public class MapsPage extends BaseResource {
 
     /**

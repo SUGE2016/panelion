@@ -11,6 +11,7 @@ import lombok.Data;
  * @date 2022/6/9-17:01
  */
 @Data
+@lombok.EqualsAndHashCode(callSuper = false)
 public class PageView extends BaseResource {
 
     /**

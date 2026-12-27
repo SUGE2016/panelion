@@ -11,6 +11,7 @@ import jakarta.persistence.Entity;
  */
 @Entity
 @Data
+@lombok.EqualsAndHashCode(callSuper = false)
 public class WidgetGroup extends BaseResource{
 
     /**
