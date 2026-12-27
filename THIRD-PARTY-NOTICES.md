@@ -13,4 +13,4 @@
 
 其他 npm、Maven、Cargo、Python、Android 依赖按各自原有许可证使用。`DEPENDENCIES.json` 记录直接 npm 依赖的实际安装版本与包内许可字段，完整版本约束见各模块的依赖清单和锁文件。
 
-Desktop 使用官方 glib 0.22.11（MIT），由 Cargo 下载；源码包不再包含 glib 副本。Tauri 官方固定提交及版本见 UPSTREAM-DEPENDENCIES.json。
+Desktop 使用官方 glib 0.22.11（MIT），由 Cargo 下载；源码包不再包含 glib 副本。Tauri 及相关依赖的正式版本见 UPSTREAM-DEPENDENCIES.json。

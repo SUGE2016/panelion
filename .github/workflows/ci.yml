@@ -44,10 +44,22 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: '1.98.1'
-      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev webkit2gtk-driver libayatana-appindicator3-dev librsvg2-dev patchelf xvfb xauth dbus-x11
+      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev webkit2gtk-driver libayatana-appindicator3-dev librsvg2-dev patchelf xvfb xauth dbus-x11 weston
       - run: python scripts/check_desktop_dependencies.py
       - run: npm ci --ignore-scripts && npm run build
         working-directory: maps-flexible-kanban-desktop
       - run: cargo build --release --locked --features tauri/custom-protocol --manifest-path maps-flexible-kanban-desktop/src-tauri/Cargo.toml
-      - run: cargo install --git https://github.com/tauri-apps/tauri --rev 8cbd4f2001a40ee84c444fa94f3eca8f7d48b174 --locked tauri-driver
+      - run: cargo install --version 2.2.0 --locked tauri-driver
       - run: dbus-run-session -- xvfb-run -a python scripts/test_desktop_native.py --binary "$PWD/maps-flexible-kanban-desktop/src-tauri/target/release/maps-flexible-kanban-desktop" --driver "$HOME/.cargo/bin/tauri-driver" --artifacts "$RUNNER_TEMP/native-checks"
+      - name: Run native tests on Wayland
+        run: |
+          export XDG_RUNTIME_DIR="$(mktemp -d)" WAYLAND_DISPLAY=panelion-ci
+          weston --backend=headless-backend.so --shell=kiosk-shell.so --no-config --socket="$WAYLAND_DISPLAY" --width=1680 --height=1050 --idle-time=0 &
+          compositor=$!
+          trap 'kill "$compositor" 2>/dev/null || true' EXIT
+          for i in {1..50}; do
+            test ! -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" || break
+            sleep 0.1
+          done
+          test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
+          dbus-run-session -- python scripts/test_desktop_native.py --backend wayland --binary "$PWD/maps-flexible-kanban-desktop/src-tauri/target/release/maps-flexible-kanban-desktop" --driver "$HOME/.cargo/bin/tauri-driver" --artifacts "$RUNNER_TEMP/wayland-checks"
