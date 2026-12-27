@@ -69,6 +69,29 @@ Viewer 读取发布快照：`GET /app/event?appId=...&pageId=...&published=true`
 
 旧目录未声明 Schema 时，已有绑定继续使用原有校验规则。旧应用已有匹配的绑定 Schema 时可直接切换。带输出契约的调用统一走 v2，旧事件接口不接收这种调用。Node-RED 适配器负责版本检查和远端调用。进程内 Java 实现可实现 `ServiceHandler.Scoped`，只接收输入、已声明的固定参数和结果回传函数。两者共用授权、请求去重和结果校验。仅实现旧接口的提供方继续使用原入口。
 
+### 并行工作流连接
+
+`kanban.workflow.type` 继续控制默认提供方。服务端可通过 `kanban.workflow.connections` 增加独立连接。同一个 App 可以把两个元件分别绑定到不同连接的同名操作。
+
+```yaml
+kanban:
+  workflow:
+    connections:
+      - id: north
+        type: nodered
+        start-url: https://nr-north.example.org/panelion/execute
+        engine-user: north-runner
+        token: ${NORTH_INGRESS_TOKEN}
+        handlers:
+          calculate: "1550b8c3-c260-4aad-83ad-d6775e72081d"
+```
+
+每个连接使用独立的 Panelion 执行账号和入口令牌。Node-RED 连接节点持有该账号的回调凭据，服务端的 `token` 与节点的入口令牌一致。以环境变量或部署密钥传入，凭据不进入 App。新增连接从本地配置读取操作清单，配置变更后重启服务。默认提供方仍沿用原目录。
+
+`handlers` 的值须与实际 Event 的 UUID 一致。操作显示为 `north.calculate`，受控模式用 UUID 授权。连接 ID、操作目标和 UUID 写入发布快照，迁移连接须重新发布。每个绑定至少配置一个输出，按需固定 `workflowRevision`，通过 v2 请求执行。第二个连接可以复用操作名，连接 ID 和 Event UUID 须唯一。
+
+进程内引擎可直接注册 `WorkflowEngine` Spring Bean，提供本地操作目录和能力声明，在 `prepare` 中校验选中的绑定，通过 `Prepared` 的回传函数交回结果。未声明版本校验能力的引擎拒绝带版本锁的请求。`n8n` 和 `zeebe` 作为预留连接类型停用，不发起请求或注册可执行操作。
+
 ## v2 请求与结果
 
 1. `POST /api/v2/workflow/subscriptions`，请求体包含 `appId,pageId`；返回服务端签发的订阅 ID。订阅绑定当前登录会话、App/Page 与发布版本，最长一小时，且不超过登录令牌有效期。
@@ -76,6 +99,11 @@ Viewer 读取发布快照：`GET /app/event?appId=...&pageId=...&published=true`
 3. `GET /api/v2/workflow/executions/{id}/stream?subscriptionId=...&after=0` 接收 SSE；`GET .../{id}/results?subscriptionId=...&after=0` 读取历史。`after` 为本次执行的结果序号。两个接口执行相同授权检查。
 4. 执行端通过 `POST .../{id}/results` 回调，同时提供专用执行账号 Bearer 令牌与 `X-Panelion-Execution-Key`。请求体只接受结果，不允许指定目标 App/Page。
 5. `DELETE /api/v2/workflow/subscriptions/{id}` 关闭订阅。撤权、登出、页面失效后不再允许读取或回复。
+
+同一登录会话可用 `GET /api/v2/workflow/executions/{id}?subscription-id=...` 查询原订阅的执行进度。返回 `executionId`、派发状态 `dispatch`、结果状态 `outcome`、最新结果序号 `sequence` 和截止时间 `deadline`。权限与结果重放一致。
+
+- 派发状态包括 `dispatching`、`accepted`、`rejected`、`unknown`。Node-RED 入口须返回 HTTP 202 和 `{"accepted":true}`，兼容空的 202。回执丢失或无法确认时保留 `unknown`，相同请求键不会触发二次执行。
+- 结果状态包括 `PENDING`、`PROGRESS`、`COMPLETED`、`FAILED`、`EXPIRED`，由 Panelion 已收到的回调与执行截止时间确定。派发未确认时仍可能收到终态。超时表示回传窗口结束，外部工作流可能仍在运行。
 
 回调示例：
 

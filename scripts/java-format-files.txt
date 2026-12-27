@@ -30,3 +30,6 @@ maps-flexible-kanban-service/src/test/java/com/cloume/maps/flexibleKanban/securi
 maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/config/SqlitePoolConfiguration.java
 maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/config/ReplyStoreConfiguration.java
 maps-flexible-kanban-service/src/test/java/com/cloume/maps/flexibleKanban/config/SqlitePoolConfigurationTest.java
+maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/workflow/WorkflowEngine.java
+maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/workflow/WorkflowEngines.java
+maps-flexible-kanban-service/src/test/java/com/cloume/maps/flexibleKanban/workflow/WorkflowEnginesTest.java

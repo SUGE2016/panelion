@@ -66,6 +66,9 @@ final class LocalInputs {
     // valid.
     String snapshot(HandlerDescriptor handler, JSONObject config) {
         if (config == null) config = new JSONObject();
+        if (handler.requiresScopedDispatch()
+                && (!(config.get("outputs") instanceof JSONObject mapped) || mapped.isEmpty()))
+            throw invalidContract("outputs");
         JSONObject input = handler.getInputSchema();
         if (input != null) {
             merge(config, "inputSchema", input);
