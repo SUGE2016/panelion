@@ -84,6 +84,8 @@ python scripts/test_node_red_plugin.py
 
 发布前校验定义，失败保留旧发布快照。运行时使用已发布 Schema：不合格输入返回 422 且不启动流程；不合格输出返回 422 且不入库、不推送。授权 `/api/v2/workflow/targets` 返回 inputSchema、outputSchemas、workflowRevision，供编辑器或 Agent 使用。旧绑定省略 Schema 时继续接受 JSON 对象。
 
+并发编辑时，按 [Node-RED Admin API v2](https://nodered.org/docs/api/admin/methods/post/flows) 在读取和提交 `/flows` 时发送 `Node-RED-API-Version: v2`，提交携带读取时的 `rev`。遇到 409 时，保留本地修改，重新读入最新配置，核对差异后再提交。`rev` 保护编辑时的配置，`workflowRevision` 保护已发布 App 调用的执行逻辑。
+
 部署固定步骤：
 
 1. 部署并验证 Node-RED 流程。

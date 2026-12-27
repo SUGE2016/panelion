@@ -52,6 +52,22 @@ class ReplyRouterTest {
         return new Result(id, seq, kind, "orderFound", "{\"orderNo\":\"WO-001\"}");
     }
 
+    @Test
+    void statusUsesTheSameSubscriptionAndKeepsFinalOutcomesAfterDeadline() {
+        var dispatch = router.register(context("done", alice, "app", "page", "tab"), "engine");
+        router.register(context("slow", alice, "app", "page", "tab"), "engine");
+        assertEquals("PENDING", router.progress(alice, "tab", "done").outcome());
+        router.accept("done", "engine", dispatch.capability(), result("p", 1, Kind.PROGRESS));
+        assertEquals("PROGRESS", router.progress(alice, "tab", "done").outcome());
+        router.accept("done", "engine", dispatch.capability(), result("r", 2, Kind.COMPLETED));
+        var later = routerAt(NOW.plusSeconds(61));
+        assertEquals("COMPLETED", later.progress(alice, "tab", "done").outcome());
+        assertEquals("EXPIRED", later.progress(alice, "tab", "slow").outcome());
+        rejected(Code.FORBIDDEN, () -> later.progress(alice, "other", "done"));
+        router.revoke(alice, "tab", "done");
+        rejected(Code.FORBIDDEN, () -> router.progress(alice, "tab", "done"));
+    }
+
     private void rejected(Code code, Runnable action) {
         assertEquals(code, assertThrows(Rejected.class, action::run).code());
     }
