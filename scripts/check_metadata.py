@@ -14,7 +14,24 @@ def read_json(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def check_action_runtimes(workflows):
+    # First official major of each action using the Node 24 runner.
+    minimum = {
+        "checkout": 5,
+        "setup-java": 5,
+        "setup-node": 5,
+        "setup-python": 6,
+        "upload-artifact": 6,
+    }
+    for path in workflows.glob("*.y*ml"):
+        refs = re.findall(r"""uses:\s*["']?actions/([\w-]+)@v(\d+)\b""", path.read_text())
+        for action, major in refs:
+            if action in minimum:
+                assert int(major) >= minimum[action], (path, action, major)
+
+
 def main():
+    check_action_runtimes(ROOT / ".github/workflows")
     metadata = read_json(ROOT / "PROJECT-METADATA.json")
     source = read_json(ROOT / "SOURCE-MANIFEST.json")
     assert {m["module"] for m in metadata["modules"]} == {m["module"] for m in source["modules"]}
