@@ -5,9 +5,14 @@ import static com.cloume.maps.flexibleKanban.workflow.routing.RequestContext.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.zaxxer.hikari.HikariDataSource;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.file.Path;
 import java.time.*;
@@ -48,6 +53,42 @@ class JdbcReplyStoreTest {
                 "binding-v1",
                 Map.of("done", target),
                 now.plusSeconds(60));
+    }
+
+    @Test
+    void authorizationReadsShareTheOnlyConnectionAndFailedWritesRollBack() {
+        try (var source = new HikariDataSource()) {
+            source.setJdbcUrl("jdbc:sqlite:" + directory.resolve("nested.db"));
+            source.setMaximumPoolSize(1);
+            source.setConnectionTimeout(500);
+            var tx = new TransactionTemplate(new DataSourceTransactionManager(source));
+            var store = new JdbcReplyStore(source, tx);
+            store.initialize();
+            router(store).register(context("a"), "engine");
+            var jdbc = new JdbcTemplate(source);
+            var expected = new IllegalStateException("reject");
+            var actual =
+                    assertThrows(
+                            IllegalStateException.class,
+                            () ->
+                                    store.transaction(
+                                            "a",
+                                            row -> {
+                                                row.revoke();
+                                                assertEquals(
+                                                        1,
+                                                        jdbc.queryForObject(
+                                                                "select revoked from"
+                                                                    + " workflow_reply_execution",
+                                                                Integer.class));
+                                                throw expected;
+                                            }));
+            assertSame(expected, actual);
+            assertEquals(
+                    0,
+                    jdbc.queryForObject(
+                            "select revoked from workflow_reply_execution", Integer.class));
+        }
     }
 
     @Test

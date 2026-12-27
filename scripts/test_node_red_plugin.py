@@ -181,8 +181,8 @@ def main():
                 "data": {"listenEvent": "calculated"},
             },
         )
-        call("/api/access/apps/" + app["id"] + "/handler-grants", "PUT", ["double"])
-        handler_id = call("/api/access/apps/" + app["id"] + "/handlers")[0]["id"]
+        call("/api/v1/access/apps/" + app["id"] + "/handler-grants", "PUT", ["double"])
+        handler_id = call("/api/v1/access/apps/" + app["id"] + "/handlers")[0]["id"]
         binding = call(
             "/app/event",
             "POST",
@@ -209,12 +209,12 @@ def main():
 
         def catalog(target):
             status, body = service.call(
-                "/api/access/apps/" + target["id"] + "/handlers", token=designer
+                "/api/v1/access/apps/" + target["id"] + "/handlers", token=designer
             )
             assert status == 200 and body["code"] == 0
             return {handler["name"] for handler in body["result"]}
 
-        other_grants = "/api/access/apps/" + other["id"] + "/handler-grants"
+        other_grants = "/api/v1/access/apps/" + other["id"] + "/handler-grants"
         assert catalog(app) == {"double"} and not catalog(other)
         call(other_grants, "PUT", ["double"])
         assert catalog(other) == {"double"}
@@ -580,7 +580,7 @@ def main():
                     manifest(triple)
                     assert not catalog(app)  # The old tab grant cannot authorize either entry.
                     call(
-                        "/api/access/apps/" + app["id"] + "/handler-grants",
+                        "/api/v1/access/apps/" + app["id"] + "/handler-grants",
                         "PUT",
                         [triple, plus_one],
                     )

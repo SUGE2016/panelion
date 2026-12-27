@@ -122,3 +122,17 @@ s3box 默认单对象 64 MiB、并发上传 4、连接 64、上传读入超时 6
 ## MySQL 与 PostgreSQL
 
 将 `KANBAN_DB` 设置为 `mysql` 或 `postgres`，同时设置 `KANBAN_DB_URL`、`KANBAN_DB_USER`、`KANBAN_DB_PASSWORD`。连接信息由部署环境提供。`KANBAN_DDL_AUTO` 默认为 `update`；生产升级先按 [升级与回退](UPGRADE.md) 备份和验证。
+
+### OIDC client compatibility
+
+The default scopes are "openid profile". Set KANBAN_AUTH_SSO_SCOPES to match the registration.
+With KANBAN_AUTH_SSO_CLIENT_AUTH_METHOD=auto, public clients use PKCE without a secret.
+Confidential clients use Basic unless discovery advertises only POST for secrets.
+If both methods are advertised, set client_secret_post explicitly for POST clients.
+
+### Shared realtime streams
+
+Each connection uses one writer and a 128-message queue. The default concurrent writer limit is
+128 per process. Set kanban.realtime.max-clients according to the expected number of open tabs.
+When the queue fills the subscriber disconnects. Reconnection restores the latest value for each
+application, instance and event in sequence order. Intermediate updates are not replayed.

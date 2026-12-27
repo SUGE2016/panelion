@@ -12,7 +12,7 @@ public interface WorkflowRecordRepository extends JpaRepository<WorkflowRecord, 
     List<WorkflowRecord> findBySeqGreaterThanOrderBySeqAsc(Long seq, Pageable pageable);
 
     @Query("select r from WorkflowRecord r where r.seq in "
-            + "(select max(r2.seq) from WorkflowRecord r2 group by r2.eventName) "
+            + "(select max(r2.seq) from WorkflowRecord r2 group by r2.appId, r2.instanceId, r2.eventName) "
             + "order by r.seq asc")
     List<WorkflowRecord> findLatestPerEvent();
 }

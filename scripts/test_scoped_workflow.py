@@ -1,5 +1,6 @@
 """Real HTTP and raw SSE authorization tests for scoped workflow replies."""
 
+from concurrent.futures import ThreadPoolExecutor
 import json
 import threading
 import urllib.request
@@ -19,6 +20,17 @@ def main():
     redirect_manifest = [False]
     leaked = []
 
+    waiting = threading.Event()
+    release = threading.Event()
+    pause = []
+
+    def pause_first(phase):
+        # Only the first matching engine call pauses. Other requests must proceed.
+        if pause and pause[0] == phase:
+            pause.pop()
+            waiting.set()
+            release.wait(9)
+
     class Engine(BaseHTTPRequestHandler):
         def do_GET(self):
             if self.path == "/flows":
@@ -27,6 +39,7 @@ def main():
                 self.wfile.write(json.dumps(flows).encode())
                 return
             manifests.append(self.path)
+            pause_first("manifest")
             if self.path == "/redirected":
                 leaked.append(True)
             if redirect_manifest[0] and self.path != "/redirected":
@@ -46,6 +59,7 @@ def main():
                 return
             assert self.headers.get("Authorization") == "Bearer test-engine-ingress"
             captured.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            pause_first("dispatch")
             self.send_response(202)
             self.end_headers()
 
@@ -124,7 +138,7 @@ def main():
                     },
                 )
                 ref = "double" if index else handler_id
-                access = "/api/access/apps/" + app["id"]
+                access = "/api/v1/access/apps/" + app["id"]
                 call(access + "/handler-grants", "PUT", [ref])
                 descriptor = call(access + "/handlers")[0]
                 assert (
@@ -385,11 +399,11 @@ def main():
             )
             other = {"id": "other", "type": "tab", "namespace": "vision", "handlerName": "double"}
             flows.append(other)
-            grant_path = "/api/access/apps/" + apps[1]["id"] + "/handler-grants"
-            assert not call("/api/access/apps/" + apps[1]["id"] + "/handlers")
+            grant_path = "/api/v1/access/apps/" + apps[1]["id"] + "/handler-grants"
+            assert not call("/api/v1/access/apps/" + apps[1]["id"] + "/handlers")
             start(bob, b, binding=1, status=409)
             call(grant_path, "PUT", ["math.double", "vision.double"])
-            options = call("/api/access/apps/" + apps[1]["id"] + "/handlers")
+            options = call("/api/v1/access/apps/" + apps[1]["id"] + "/handlers")
             assert {h["qualifiedName"] for h in options} == {"math.double", "vision.double"}
             assert len({h["id"] for h in options}) == 2
             assert all("double" not in h["aliases"] for h in options)
@@ -505,7 +519,7 @@ def main():
             assert callback(0)[0] == 200
             assert len(history(alice, a, first["executionId"])) == 1
             assert callback(0, sequence=2)[0] == 409
-            grants = "/api/access/apps/" + apps[0]["id"] + "/handler-grants"
+            grants = "/api/v1/access/apps/" + apps[0]["id"] + "/handler-grants"
             call(grants, "PUT", [])
             call(
                 base + "/requests",
@@ -563,6 +577,35 @@ def main():
             service.restart()
             assert len(history(alice, a, first["executionId"])) == 1
             assert len(captured) == 3
+
+            # Exercise both HTTP calls. An in-flight duplicate must reuse the same execution,
+            # even when two requests race between the initial lookup and registration.
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                for phase in ("manifest", "dispatch"):
+                    before = len(captured)
+                    waiting.clear()
+                    release.clear()
+                    pause.append(phase)
+                    slow = pool.submit(start, alice, a, 0, phase)
+                    try:
+                        assert waiting.wait(5), phase
+                        fast = pool.submit(start, bob, b, 1, "other-" + phase)
+                        assert fast.result(timeout=4)["state"] == "accepted"
+                        duplicate = pool.submit(start, alice, a, 0, phase).result(timeout=4)
+                        assert duplicate["state"] == (
+                            "accepted" if phase == "manifest" else "dispatching"
+                        )
+                        assert not slow.done()
+                    finally:
+                        release.set()
+                    original = slow.result(timeout=5)
+                    assert original["state"] == "accepted"
+                    assert duplicate["executionId"] == original["executionId"]
+                    assert len(captured) == before + 2
+            print(
+                "PASS: slow manifest and dispatch isolated, concurrent duplicates dispatched once",
+                flush=True,
+            )
             call("/api/access/apps/" + apps[0]["id"] + "/grants/alice", "PUT", [])
             history(alice, a, first["executionId"], 403)
             assert callback(1)[0] == 403

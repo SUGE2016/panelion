@@ -3,6 +3,8 @@
 import importlib.util
 import io
 import json
+import os
+from pathlib import Path
 import urllib.request
 import zipfile
 import secrets
@@ -19,6 +21,78 @@ class AuthorizationTest(unittest.TestCase):
 
     def setUp(self):
         self.token = self.service.login()["access_token"]
+
+    def test_realtime_replay_and_logout(self):
+        path = "/realtime/stream"
+        self.assertEqual(self.service.call(path)[0], 401)
+        event = secrets.token_hex(6)
+        for app, instance, value in [("a", "x", 0), ("a", "y", 1), ("b", "x", 2), ("a", "x", 3)]:
+            payload = dict(appId=app, instanceId=instance, eventName=event, data=value)
+            status, body = self.service.call("/workflow/callback", "POST", payload, self.token)
+            self.assertEqual((status, body["code"]), (200, 0))
+        request = urllib.request.Request(
+            self.service.base + path, headers={"Authorization": "Bearer " + self.token}
+        )
+        with urllib.request.urlopen(request, timeout=5) as stream:
+            replay = []
+            for line in stream:
+                if line.strip() == b"event:status":
+                    break
+                if line.startswith(b"data:"):
+                    frame = json.loads(line[5:])
+                    if frame.get("eventName") == event:
+                        replay.append(frame["data"])
+            self.assertEqual(replay, [1, 2, 3])
+            self.assertEqual(self.service.call("/auth/logout", "POST", {}, self.token)[0], 200)
+            self.assertNotIn(b"event:message", stream.read())
+        self.assertEqual(self.service.call(path, token=self.token)[0], 401)
+
+    def test_sso_provider_label(self):
+        self.assertNotIn("providerName", self.service.call("/auth/sso")[1]["result"])
+        with ServiceFixture(
+            {
+                "KANBAN_AUTH_SSO_ENABLED": "true",
+                "KANBAN_AUTH_SSO_ISSUER_URI": "https://id.example",
+                "KANBAN_AUTH_SSO_PROVIDER_NAME": " HQIT ",
+            }
+        ) as service:
+            self.assertEqual("HQIT", service.call("/auth/sso")[1]["result"]["providerName"])
+
+    def test_app_edit_conflict(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        def save(path, data):
+            status, response = self.service.call(path, "PUT", data, self.token)
+            self.assertEqual(status, 200)
+            return response
+
+        _, response = self.service.call(
+            "/app", "POST", {"name": "Concurrent edit", "stats": {}}, self.token
+        )
+        app = response["result"]
+        path = "/app?appId=" + app["id"]
+        version = app["lastUpdateTime"]
+        checked = path + "&expectedVersion=" + str(version)
+        self.assertEqual(save(checked, dict(app, isRelease=True))["code"], -400)
+        gate = Barrier(2)
+
+        def edit(comment):
+            gate.wait(timeout=5)
+            return save(checked, dict(app, comment=comment, lastUpdateTime=0))
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            replies = list(pool.map(edit, ("A", "B")))
+        self.assertCountEqual([r["code"] for r in replies], [0, -409])
+        winner = next(r["result"] for r in replies if r["code"] == 0)
+        self.assertGreater(winner["lastUpdateTime"], version)
+        self.assertEqual(save(checked, app)["code"], -409)
+        _, listed = self.service.call("/app/list", token=self.token)
+        current = next(row for row in listed["result"] if row["id"] == app["id"])
+        self.assertEqual(current["comment"], winner["comment"])
+        fresh = path + "&expectedVersion=" + str(current["lastUpdateTime"])
+        self.assertEqual(save(fresh, dict(current, comment="merged"))["code"], 0)
+        self.assertEqual(save(path, dict(current, comment="legacy"))["code"], 0)
 
     def test_anonymous_access_is_denied(self):
         cases = [
@@ -167,6 +241,8 @@ class AuthorizationTest(unittest.TestCase):
         self.assertEqual(200, status)
         self.assertTrue(body["openapi"].startswith("3."))
         self.assertIn("/auth/login", body["paths"])
+        if output := os.environ.get("PANELION_OPENAPI_OUTPUT"):
+            Path(output).write_text(json.dumps(body), encoding="utf-8")
 
     def test_soft_delete_app_hides_it_from_active_list(self):
         status, body = self.service.call(

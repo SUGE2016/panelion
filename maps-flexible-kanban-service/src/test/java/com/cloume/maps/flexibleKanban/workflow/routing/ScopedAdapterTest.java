@@ -99,7 +99,7 @@ class ScopedAdapterTest {
                         null,
                         mock(AccessTokenDenylist.class),
                         jdbc,
-                        source);
+                        new JdbcReplyStore(source));
         service.initialize();
         jdbc.update(
                 "INSERT INTO workflow_subscription VALUES"

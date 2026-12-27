@@ -43,6 +43,7 @@ def main():
 
     run([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"], ROOT / "hqit-IdP-OIDC")
 
+    run(["node", "build/pack/check-boundary.js"], ROOT / "maps-flexible-kanban-widgets")
     run(["node", "--test", "tests/state.test.cjs"], ROOT / "maps-flexible-kanban-widgets")
     with tempfile.TemporaryDirectory(prefix="kanban-desktop-tests-") as directory:
         binary = str(Path(directory) / "config-path-tests")
@@ -104,7 +105,14 @@ def main():
     run(["npm", "run", "test:unit", "--", "--reporter", "dot"], viewer, env)
     run(["npm", "run", "build"], viewer, env)
     run([sys.executable, "scripts/test_dev_servers.py"])
-    run([sys.executable, "scripts/test_auth.py"])
+    with tempfile.TemporaryDirectory(prefix="kanban-openapi-") as directory:
+        spec = str(Path(directory) / "openapi.json")
+        run(
+            [sys.executable, "scripts/test_auth.py"],
+            env={**os.environ, "PANELION_OPENAPI_OUTPUT": spec},
+        )
+        run([sys.executable, "scripts/check_api.py", spec])
+        run([sys.executable, "scripts/test_api_rules.py"])
     run([sys.executable, "scripts/test_authoring_flow.py"])
     run([sys.executable, "scripts/test_app_access.py"])
     run([sys.executable, "scripts/test_scoped_workflow.py"])

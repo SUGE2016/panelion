@@ -4,8 +4,6 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.cloume.maps.flexibleKanban.utils.JwtUtil;
 
-import io.jsonwebtoken.JwtException;
-
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -57,6 +55,6 @@ class JwtCompatibilityTest {
         int signature = token.lastIndexOf('.') + 1;
         char changed = token.charAt(signature) == 'A' ? 'B' : 'A';
         String tampered = token.substring(0, signature) + changed + token.substring(signature + 1);
-        assertThrows(JwtException.class, () -> verifier().parseSigned(tampered));
+        assertThrows(IllegalArgumentException.class, () -> verifier().parseSigned(tampered));
     }
 }

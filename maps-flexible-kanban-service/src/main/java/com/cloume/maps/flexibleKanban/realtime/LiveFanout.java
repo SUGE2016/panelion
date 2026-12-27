@@ -7,9 +7,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
  */
 public interface LiveFanout {
 
-    SseEmitter join();
+    SseEmitter join(java.util.List<String> replay, String status);
 
     void broadcast(String json);
-
-    void send(SseEmitter emitter, String json);
 }
