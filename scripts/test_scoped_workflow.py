@@ -134,6 +134,34 @@ def main(database_options=None):
         def log_message(self, *_args):
             pass
 
+    previews = []
+
+    class Sandbox(BaseHTTPRequestHandler):
+        def do_POST(self):
+            assert self.headers.get("Authorization") == "Bearer preview-only"
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            assert (
+                set(body) == {"handlerId", "data", "revision"} and body["handlerId"] == handler_id
+            )
+            previews.append(body)
+            quantity = body.pop("data")["quantity"]
+            if quantity == 9:
+                self.send_response(307)
+                self.send_header("Location", f"http://127.0.0.1:{engine.server_port}/redirected")
+                self.end_headers()
+                return
+            if quantity == 10:
+                body["revision"] = "other"
+            self.send_response(200)
+            self.end_headers()
+            body["outputs"] = {"calculated": {"value": quantity * 2 if quantity != 8 else -1}}
+            self.wfile.write(json.dumps(body).encode())
+
+        def log_message(self, *_args):
+            pass
+
+    sandbox = ThreadingHTTPServer(("127.0.0.1", free_port()), Sandbox)
+    threading.Thread(target=sandbox.serve_forever, daemon=True).start()
     engine = ThreadingHTTPServer(("127.0.0.1", free_port()), Engine)
     thread = threading.Thread(target=engine.serve_forever, daemon=True)
     thread.start()
@@ -143,6 +171,9 @@ def main(database_options=None):
             {
                 **(database_options or {}),
                 "KANBAN_ACCESS_MODE": "controlled",
+                "KANBAN_PREVIEW_URL": f"http://127.0.0.1:{sandbox.server_port}/preview",
+                "KANBAN_PREVIEW_TOKEN": "preview-only",
+                "KANBAN_PREVIEW_HANDLER": handler_id,
                 "KANBAN_WORKFLOW_TYPE": "nodered",
                 "KANBAN_WORKFLOW_BASE_URL": f"http://127.0.0.1:{engine.server_port}",
                 "KANBAN_WORKFLOW_START_URL": f"http://127.0.0.1:{engine.server_port}/execute",
@@ -178,7 +209,15 @@ def main(database_options=None):
                     "src": "/probe.js",
                     "propertiesString": "{}",
                     "metaString": "{}",
-                    "eventsString": json.dumps({"listens": [{"name": "calculated"}]}),
+                    "eventsString": json.dumps(
+                        {
+                            "emits": [
+                                "calculate",
+                                {"name": "unused", "schema": {"type": "string"}},
+                            ],
+                            "listens": [{"name": "calculated"}],
+                        }
+                    ),
                 },
             )
             apps, pages, bindings = [], [], []
@@ -321,6 +360,67 @@ def main(database_options=None):
                 "PUT",
                 ["read", "edit", "execute"],
             )
+            tab.update(inputSchema=frozen["inputSchema"], outputSchemas=frozen["outputSchemas"])
+            draft_path = base + "/drafts?app-id=" + apps[0]["id"] + "&page-id=" + pages[0]["id"]
+            call(draft_path, token=bob, status=404)
+            call(draft_path, token=executor, status=403)
+            assert [x["id"] for x in call(base + "/drafts?limit=1", token=alice)["items"]] == [
+                apps[0]["id"]
+            ]
+            draft = call(draft_path, token=alice)
+            revision = draft["revision"]
+            assert call(draft_path + "&cursor=1", token=alice)["items"] == []
+            call(draft_path + "&revision=old", token=alice, status=409)
+            call(
+                base + "/drafts?app-id=" + apps[0]["id"] + "&page-id=" + pages[1]["id"],
+                token=alice,
+                status=404,
+            )
+            source = draft["items"][0]
+            assert source["emits"] == [
+                {"name": "calculate", "bound": True, "bindings": [bindings[0]["id"]]},
+                {"name": "unused", "bound": False, "bindings": [], "schema": {"type": "string"}},
+            ]
+            assert source["listens"] == [{"name": "calculated"}]
+            scope = {"app": apps[0]["id"], "page": pages[0]["id"], "revision": revision}
+            assert agent_calls(service, alice, "drafts", scope) == draft
+            trial = {
+                "appId": scope["app"],
+                "pageId": scope["page"],
+                "bindingId": bindings[0]["id"],
+                "expectedRevision": revision,
+                "data": {"quantity": 7},
+            }
+
+            def preview(status=200, token=alice, **patch):
+                return call(base + "/previews", "POST", {**trial, **patch}, token, status)
+
+            preview(404, token=bob)
+            preview(403, token=executor)
+            preview(409, expectedRevision="old")
+            preview(404, bindingId=bindings[1]["id"])
+            preview(422, data={"quantity": 0})
+            assert not previews
+            result = preview()
+            assert result["outputs"] == {"calculated": {"value": 14}} and result["targets"] == {
+                "calculated": source["id"]
+            }
+            assert (
+                agent_calls(
+                    service,
+                    alice,
+                    "preview",
+                    {**scope, "binding": trial["bindingId"], "data": trial["data"]},
+                )
+                == result
+            )
+            preview(422, data={"quantity": 8})
+            preview(502, data={"quantity": 9})
+            preview(409, data={"quantity": 10})
+            assert not captured and not manifests and not leaked
+            print("PASS: draft discovery and isolated preview via API/CLI/MCP", flush=True)
+            tab.pop("inputSchema")
+            tab.pop("outputSchemas")
             available = call(base + "/targets", token=alice)
             assert [row["id"] for row in available["items"]] == [apps[0]["id"]]
             version = available["items"][0]["revision"]
@@ -971,6 +1071,8 @@ def main(database_options=None):
                 flush=True,
             )
     finally:
+        sandbox.shutdown()
+        sandbox.server_close()
         engine.shutdown()
         engine.server_close()
         thread.join(timeout=5)

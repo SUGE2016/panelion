@@ -17,6 +17,21 @@ python kanban api PUT /widgets --data '{"widgetId":"INSTANCE_ID","panelId":"PANE
 
 MCP `api` 参数为 `method`、`path`、可选 `query` 和 `data`，直接使用 JSON 对象。实际三入口回归见 `scripts/test_authoring_flow.py`：新建应用、页面与元件目录、放置和配置、绑定事件、发布启用、修改后再次发布。文件上传仍使用服务的 multipart API，`api` 工具处理 JSON 请求。
 
+## 发现草稿与隔离试运行
+
+`workflow drafts` 依次列出有读写权限的应用、页面和元件实例。用返回的 `revision` 固定草稿，查看 `emits`、`listens`、端口 Schema 和已启用的事件绑定。`bound=false` 表示尚无启用的流程绑定。每次翻页传入 `--cursor` 和同一版本。MCP 对应 `workflow_drafts` 和 `workflow_preview`。
+
+```sh
+python kanban workflow drafts
+python kanban workflow drafts --app APP_ID
+python kanban workflow drafts --app APP_ID --page PAGE_ID --revision REV
+python kanban workflow preview --app APP_ID --page PAGE_ID --revision REV --binding BINDING_ID --data '{"quantity":7}'
+```
+
+试运行只在管理员配置的独立测试环境执行。服务端设置 `KANBAN_PREVIEW_URL`、`KANBAN_PREVIEW_HANDLER`（获准的处理器 ID）和专用的 `KANBAN_PREVIEW_TOKEN`。远程连接使用 HTTPS。测试执行器应隔离生产网络、数据与凭据，校验 Bearer 令牌及固定的流程版本，拒绝不匹配的版本并返回 409。未配置或流程未固定版本时返回 501。输入输出上限各 64 KiB。
+
+`POST /api/v2/workflow/previews` 接受 appId、pageId、bindingId、expectedRevision、data。测试执行器仅收到 `{handlerId, revision, data}`，其中 revision 为流程部署摘要。响应为 `{handlerId, revision, outputs}`，例如 outputs 为 `{"calculated":{"value":14}}`。结果经过输出契约检查，仅同步返回给编排者，不进入生产订阅、历史和重放。
+
 ## 运行已发布的工作流
 
 CLI 的 `workflow <操作>` 与 MCP 的 `workflow_<操作>` 使用相同的服务端权限和请求标识。先通过 `targets` 读取目标页面和已发布绑定，通过 `handlers` 查看当前应用可见的引擎能力。以下示例使用已登录的同一会话，按响应替换应用、页面、绑定、订阅和执行 ID。

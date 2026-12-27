@@ -8,6 +8,8 @@ from kanban_cli.client import KanbanError
 ROOT = "/api/v2/workflow"
 # Description, required arguments, optional arguments.
 OPERATIONS = {
+    "drafts": ("发现草稿元件和未绑定事件", (), ("app", "page", "revision", "cursor", "limit")),
+    "preview": ("在独立测试环境试运行草稿绑定", ("app", "page", "binding", "revision", "data"), ()),
     "targets": ("发现可编排的应用、页面和绑定", (), ("app", "page", "revision", "cursor", "limit")),
     "handlers": ("查看应用获准使用的操作与引擎能力", ("app",), ()),
     "subscribe": ("为当前会话订阅发布页面", ("app", "page"), ()),
@@ -76,10 +78,26 @@ def call(client, operation, args):
     app, page, sub = args.get("app"), args.get("page"), args.get("subscription")
     if operation == "handlers":
         return client.api("GET", "/api/v1/access/apps/" + app + "/handlers")
-    if operation == "targets":
-        query = {"appId": app, "pageId": page}
+    if operation == "preview":
+        return client.api(
+            "POST",
+            ROOT + "/previews",
+            data={
+                "appId": app,
+                "pageId": page,
+                "bindingId": args["binding"],
+                "expectedRevision": args["revision"],
+                "data": args["data"],
+            },
+        )
+    if operation in ("targets", "drafts"):
+        query = (
+            {"app-id": app, "page-id": page}
+            if operation == "drafts"
+            else {"appId": app, "pageId": page}
+        )
         query.update({key: args[key] for key in ("revision", "cursor", "limit") if key in args})
-        return client.api("GET", ROOT + "/targets", query)
+        return client.api("GET", ROOT + "/" + operation, query)
     if operation == "subscribe":
         return client.api("POST", ROOT + "/subscriptions", data={"appId": app, "pageId": page})
     if operation == "unsubscribe":
