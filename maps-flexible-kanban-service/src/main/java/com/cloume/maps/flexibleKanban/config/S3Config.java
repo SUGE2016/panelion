@@ -20,6 +20,7 @@ import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.net.URL;
 import java.util.Date;
+import java.util.UUID;
 
 
 @Component
@@ -73,6 +74,27 @@ public class S3Config {
         putBytes(fileName, file.getBytes());
     }
 
+    private static final String PRIVATE = "panelion-app-attachments/";
+
+    private String attachmentKey(String appId, UUID id) {
+        if (!appId.matches("[A-Za-z0-9_-]{1,128}")) throw new IllegalArgumentException("Invalid App ID");
+        return PRIVATE + appId + "/" + id;
+    }
+
+    public void putAttachment(String appId, UUID id, MultipartFile file) throws Exception {
+        if (!createBudget() || client == null) throw new IllegalStateException("对象存储不可用");
+        ObjectMetadata meta = new ObjectMetadata();
+        meta.setContentLength(file.getSize());
+        try (InputStream input = file.getInputStream()) {
+            client.putObject(bucket, attachmentKey(appId, id), input, meta);
+        }
+    }
+
+    public InputStream openAttachment(String appId, UUID id) {
+        if (!createBudget() || client == null) throw new IllegalStateException("对象存储不可用");
+        return client.getObject(bucket, attachmentKey(appId, id)).getObjectContent();
+    }
+
     private String objectKey(String fileName) {
         if (fileName == null) {
             return "";
@@ -81,6 +103,9 @@ public class S3Config {
         while (key.startsWith("/")) {
             key = key.substring(1);
         }
+        // Catalog scripts, legacy downloads and presigned URLs cannot address App attachments.
+        if (key.contains(PRIVATE) || key.contains("../") || key.endsWith("/.."))
+            throw new IllegalArgumentException("Reserved object key");
         return key;
     }
 

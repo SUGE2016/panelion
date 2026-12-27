@@ -16,6 +16,7 @@ public class HandlerDescriptor {
     private String namespace;
     private String target;
     private String connectionId;
+    private List<String> workflowCapabilities;
     private List<String> aliases;
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private JSONObject inputSchema;
@@ -29,13 +30,19 @@ public class HandlerDescriptor {
     private List<String> inputs = new ArrayList<String>();
     private List<String> outputs = new ArrayList<String>();
 
-    HandlerDescriptor forEngine(String connection) {
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public List<String> getWorkflowCapabilities() {
+        return workflowCapabilities;
+    }
+
+    HandlerDescriptor forEngine(String connection, List<String> capabilities) {
         if (id == null) throw new IllegalArgumentException("Named engines require a Handler UUID");
         var copy = new HandlerDescriptor();
         org.springframework.beans.BeanUtils.copyProperties(this, copy);
         copy.target = executionTarget();
         copy.namespace = connection;
         copy.connectionId = connection;
+        copy.workflowCapabilities = List.copyOf(capabilities);
         return copy;
     }
 

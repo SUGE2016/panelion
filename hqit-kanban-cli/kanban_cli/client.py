@@ -72,6 +72,8 @@ class KanbanClient:
 
     def request(self, method, path, query=None, body=None, timeout=30):
         status, payload, _raw = self._exchange(method, path, query=query, body=body, timeout=timeout)
+        if path.startswith("/api/v2/workflow/") and 200 <= status < 300:
+            return payload
         return self._unwrap(status, payload)
 
     def api(self, method, path, query=None, data=None):
@@ -326,6 +328,11 @@ class KanbanClient:
                 payload = json.loads(raw) if raw else {}
             except json.JSONDecodeError:
                 payload = {}
+            if path.startswith("/api/v2/workflow/"):
+                code = payload.get("errorCode") if isinstance(payload, dict) else None
+                if not isinstance(code, str) or not code.isidentifier() or not code.isupper() or len(code) > 64:
+                    code = "HTTP_%s" % exc.code
+                raise KanbanError("HTTP %s %s" % (exc.code, code), code=code) from exc
             if isinstance(payload, dict) and "code" in payload:
                 return exc.code, payload, None
             raise KanbanError("HTTP %s %s" % (exc.code, raw[:200] or exc.reason)) from exc
