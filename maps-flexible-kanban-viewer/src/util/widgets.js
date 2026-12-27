@@ -29,7 +29,6 @@ widget.formatDate = (date, fmt) => {
     // 遍历这个对象
     for (let k in o) {
         if (new RegExp(`(${k})`).test(fmt)) {
-            // console.log(`${k}`)
             let str = o[k] + ''
             fmt = fmt.replace(RegExp.$1, (RegExp.$1.length === 1) ? str : widget.padLeftZero(str))
         }
@@ -148,12 +147,11 @@ widget.eventBus = (widgetId, eventName) => {
                     }
                 }
             },
-            (err) => {
+            () => {
                 v.$message({
                     message: "操作失败",
                     type: "warning",
                 });
-                console.log("操作失败", err);
             }
         );
 };
@@ -250,12 +248,11 @@ widget.routerPush = (name, queryObj) => {
                     }
                 }
             },
-            (err) => {
+            () => {
                 v.$message({
                     message: "跳转页面失败",
                     type: "warning",
                 });
-                console.log("跳转页面失败", err);
             }
         );
 };
@@ -367,7 +364,6 @@ widget.showMessageHandler = (messageInfo) => {
             }
         });
     } else if (message.messageType == 4) {
-        // console.log("执行音频内部的时间", v.$util.formatDate(new Date()));
 
         let messageData = null;
         if (message.data) {
@@ -405,9 +401,7 @@ widget.showMessageHandler = (messageInfo) => {
             audio.src = ''; // 清空资源
             // 或直接置为 null（根据需求）
         };
-        audio.play().catch(err => {
-            console.log('音频播放失败:', err);
-            console.log('音频播放失败:', err.message || '-');
+        audio.play().catch(() => {
             v.$message({
                 message: '音频播放失败，请检查网络或浏览器设置',
                 type: 'warning'

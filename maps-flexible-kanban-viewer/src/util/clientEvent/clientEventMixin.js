@@ -1,3 +1,4 @@
+import { reportWarning } from "@/util/diagnostics";
 /**
  * Vue2 客户端事件订阅混入
  *
@@ -37,7 +38,7 @@ export const ClientEventMixin = {
                 try {
                     unsub();
                 } catch (err) {
-                    console.error('[ClientEventMixin] unsubscribe 异常:', err);
+                    reportWarning("unsubscribe");
                 }
             });
             this[SUBS_KEY] = null;

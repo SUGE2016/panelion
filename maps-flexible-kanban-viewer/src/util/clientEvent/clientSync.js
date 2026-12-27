@@ -1,3 +1,4 @@
+import { reportWarning } from "@/util/diagnostics";
 /**
  * 客户端事件同步器
  *
@@ -54,7 +55,7 @@ function installTxInterceptor(onTxReady) {
         });
         return true;
     } catch (e) {
-        console.warn('[clientSync] 安装 _tx 拦截器失败:', e);
+        reportWarning("intercept");
         return false;
     }
 }
@@ -82,7 +83,7 @@ function installLegacyForwarders(methodNames) {
                     existing.call(window, data);
                 }
             } catch (err) {
-                console.error(`[clientSync] 旧 window.${name} 执行异常:`, err);
+                reportWarning("callback");
             }
             clientEventManager.emit(eventName, data);
         };
@@ -104,7 +105,7 @@ function installLegacyForwarders(methodNames) {
                             try {
                                 v.call(window, data);
                             } catch (err) {
-                                console.error(`[clientSync] window.${name} 业务回调异常:`, err);
+                                reportWarning("callback");
                             }
                             clientEventManager.emit(eventName, data);
                         };
@@ -154,7 +155,7 @@ export function startClientSync(options = {}) {
             try {
                 onReady(tx);
             } catch (err) {
-                console.error('[clientSync] onReady 回调异常:', err);
+                reportWarning("ready");
             }
         }
     };

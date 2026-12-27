@@ -1,3 +1,4 @@
+import { reportWarning } from "@/util/diagnostics";
 //request.js
 import axios from "axios";
 import { applyAuthHeader, readBlobResponse, rejectRequest } from "./requestBoundary";
@@ -84,8 +85,7 @@ service.interceptors.response.use(
     error => { //响应错误处理
         const status = error.response && error.response.status;
         const url = (error.config && error.config.url) || "";
-        const method = ((error.config && error.config.method) || "get").toUpperCase();
-        console.warn("[kanban-api]", method, url, status || error.message);
+        const diagnostic = reportWarning("request", status);
 
         // 本机未部署 MAPS message-api 时未读数 404，页面已有空态。其它 GET/5xx 仍要看见。
         const silentMessage404 =
@@ -94,7 +94,7 @@ service.interceptors.response.use(
             status === 400 && /\/user\/detail/.test(url);
         if (!silentMessage404 && !silentUserDetail400 && window.innerWidth > 768 && status !== 401) {
             v.$message({
-                message: "接口失败 HTTP " + (status || "?") + "：" + (url || error.message),
+                message: diagnostic,
                 type: "warning",
             });
         }

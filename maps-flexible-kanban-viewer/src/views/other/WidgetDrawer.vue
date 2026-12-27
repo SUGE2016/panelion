@@ -70,7 +70,6 @@ export default {
     getwidgetdrawer(drawerdata) {
       this.widgetsdrawer = Object.assign({}, drawerdata);
       this.showwidgetdrawer = true;
-      console.log("拿到的数据", drawerdata);
       //   处理传递过来的数据
       this.$nextTick(() => {
         if (drawerdata.drawerinit) {

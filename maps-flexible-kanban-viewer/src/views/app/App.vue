@@ -34,6 +34,7 @@
   </div>
 </template>
 <script>
+import { reportWarning } from "@/util/diagnostics";
 import SelectCurrentpage from "./Modal/SelectCurrentpage.vue";
 import WidgetDialog from "../other/WidgetDialog.vue";
 import WidgetDrawer from "../other/WidgetDrawer.vue";
@@ -312,7 +313,7 @@ export default {
             }
           },
           (err) => {
-            console.log("获取事件数据失败", err);
+            reportWarning("bindings");
           }
         );
     },
@@ -349,7 +350,6 @@ export default {
     },
     // 关闭选择页面抽屉弹窗
     hideselectpage(drawdata) {
-      // console.log("传过来的是什么", drawdata);
       this.showselectpage = false;
       this.$router.push({ path: appPath(drawdata.id) });
     },
@@ -367,7 +367,6 @@ export default {
     },
     /* 动态组件 开始*/
     widgetLoaded(widget) {
-      // console.log("执行了123", this.currentwidegetid);
       const widgetdata = widget.widgetdata ? widget.widgetdata : [];
       const id = widget.id;
       const widgetevent = widget.widgetevent;
@@ -433,9 +432,7 @@ export default {
       },
     },
     rabitMsg: function (newVal) {
-      // console.log("拿到的mq消息", new Date(), this.rabitMsg);
       for (let key in this.widgeteventbus) {
-        // console.log(this.widgeteventbus[key], "地图id");
         if (this.rabitMsg.mapId == this.widgeteventbus[key]) {
           this.$EventBus.$emit(key, this.rabitMsg);
         } else if (this.widgeteventbus[key] == null) {
