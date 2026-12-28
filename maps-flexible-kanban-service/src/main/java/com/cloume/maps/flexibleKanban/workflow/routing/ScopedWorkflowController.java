@@ -23,6 +23,15 @@ public class ScopedWorkflowController {
         this.targets = targets;
     }
 
+    @jakarta.annotation.Resource
+    private com.cloume.maps.flexibleKanban.security.EditorDelegation editor;
+
+    @PostMapping("/delegations")
+    public Map<String, Object> delegate(
+            @RequestHeader("Authorization") String auth, java.security.Principal principal) {
+        return editor.issue(principal.getName(), auth);
+    }
+
     @GetMapping("/targets")
     public Map<String, Object> targets(
             @RequestParam(required = false) String appId,

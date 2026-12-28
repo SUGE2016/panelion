@@ -128,15 +128,21 @@ test('editor discovery requires a personal token and never falls back to connect
   } finally {global.fetch=old;}
 });
 
-test('editor login returns only the personal access token and keeps it out of node config', async () => {
+test('editor login returns only the restricted target token and keeps it out of node config', async () => {
   const f=fixture(), old=global.fetch;let captured,value;
-  global.fetch=async (url,options)=>{captured={url,options};return new Response(JSON.stringify({code:0,result:{access_token:'personal',refresh_token:'never-return'}}));};
+  global.fetch=async (url,options)=>{captured={url,options};return new Response(JSON.stringify({code:0,result:{token:'restricted',purpose:'workflow.targets',access_token:'never-return'}}));};
   try {
     await f.admin.get('POST /panelion/editor/login')({body:{connection:'conn',username:'editor',password:'local-test'},query:{}},
       {set(){return this;},status(){return this;},json(v){value=v;return this;}});
-    assert.deepEqual(value,{token:'personal',username:'editor'});
+    assert.deepEqual(value,{token:'restricted',username:'editor'});
     assert.equal(captured.options.redirect,'error');assert.equal(captured.options.headers.Authorization,undefined);
     assert.equal(JSON.parse(captured.options.body).username,'editor');assert.equal(f.sent.length,0);
+    assert.equal(JSON.parse(captured.options.body).purpose,'workflow.targets');
+    global.fetch=async()=>new Response(JSON.stringify({code:0,result:{access_token:'legacy'}}));
+    let code;
+    await f.admin.get('POST /panelion/editor/login')({body:{connection:'conn',username:'editor',password:'local-test'},query:{}},
+      {set(){return this;},status(c){code=c;return this;},json(v){value=v;return this;}});
+    assert.equal(code,401);assert.equal(value.token,undefined);
   } finally {global.fetch=old;}
 });
 

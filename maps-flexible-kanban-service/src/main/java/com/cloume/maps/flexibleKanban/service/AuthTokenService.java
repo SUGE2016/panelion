@@ -27,13 +27,21 @@ public class AuthTokenService {
     }
 
     public AuthInfoVO issue(UserInfo userInfo, boolean remember) {
-        String jwtToken = jwtUtil.generateToken(userInfo.getUserName(), remember);
+        return issue(userInfo, remember, java.util.Set.of());
+    }
+
+    public AuthInfoVO issue(UserInfo userInfo, boolean remember, java.util.Set<String> editorApps) {
+        String jwtToken = jwtUtil.generateToken(userInfo.getUserName(), remember, editorApps);
         return AuthInfoVO.builder()
                 .user_id(userInfo.getId())
                 .access_token(jwtToken)
                 .username(userInfo.getUserName())
                 .token_type("Bearer")
                 .build();
+    }
+
+    public boolean parentRevoked(Object key) {
+        return key != null && (!(key instanceof String id) || denylist.isRevoked(id));
     }
 
     public boolean isRevoked(String compactToken) {

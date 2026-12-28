@@ -61,10 +61,10 @@ module.exports = function (RED) {
       if (typeof body.username!=="string" || !body.username || body.username.length>128 || typeof body.password!=="string" || !body.password || body.password.length>1024)
         return res.status(400).json({error:"Invalid login"});
       const response=await fetch(connection.baseUrl+"/auth/login", {method:"POST",redirect:"error",signal:AbortSignal.timeout(10000),
-        headers:{"Content-Type":"application/json"},body:JSON.stringify({username:body.username,password:body.password})});
+        headers:{"Content-Type":"application/json"},body:JSON.stringify({username:body.username,password:body.password,purpose:"workflow.targets"})});
       const value=await boundedJson(response);
-      if(value.code!==0 || !value.result || !value.result.access_token) return res.status(401).json({error:"Login failed"});
-      return res.json({token:value.result.access_token,username:body.username});
+      if(value.code!==0 || !value.result || value.result.purpose!=="workflow.targets" || !value.result.token) return res.status(401).json({error:"Login failed"});
+      return res.json({token:value.result.token,username:body.username});
     } catch(error) { return editorError(res,error); }
   });
   RED.httpAdmin.get("/panelion/editor/targets", RED.auth.needsPermission("flows.write"), async (req,res) => {

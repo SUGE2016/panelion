@@ -5,6 +5,7 @@ import com.alibaba.fastjson.JSONObject;
 import com.cloume.maps.flexibleKanban.dao.*;
 import com.cloume.maps.flexibleKanban.handler.HandlerRegistry;
 import com.cloume.maps.flexibleKanban.model.client.*;
+import com.cloume.maps.flexibleKanban.security.EditorDelegation;
 import com.cloume.maps.flexibleKanban.security.access.AppAccess;
 
 import jakarta.persistence.criteria.Predicate;
@@ -55,12 +56,20 @@ public class WorkflowTargets {
         if (engineUser.equals(subject) || handlers.isExecutionUser(subject)) AppAccess.deny();
         if (cursor < 0 || cursor > 100000 || limit < 1 || limit > 100)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid pagination");
+        var delegated =
+                access.current().getAuthorities().stream()
+                        .map(a -> a.getAuthority())
+                        .filter(a -> a.startsWith(EditorDelegation.AUTHORITY))
+                        .map(a -> a.substring(EditorDelegation.AUTHORITY.length()))
+                        .toList();
         var pageable = PageRequest.of(cursor, limit, Sort.by("id"));
         if (appId == null) {
             if (pageId != null || revision != null)
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
             List<String> readable = access.allowedApps(AppAccess.Operation.read);
             List<String> editable = access.allowedApps(AppAccess.Operation.edit);
+            if (readable != null) readable.addAll(delegated);
+            if (editable != null) editable.addAll(delegated);
             var result =
                     apps.findAll(
                             (root, q, cb) -> {
@@ -90,8 +99,9 @@ public class WorkflowTargets {
                     cursor);
         }
         // Hide both absent and unauthorized references; names must not leak through discovery.
-        if (!access.allowsCurrent(appId, AppAccess.Operation.read)
-                || !access.allowsCurrent(appId, AppAccess.Operation.edit)) missing();
+        if (!delegated.contains(appId)
+                && (!access.allowsCurrent(appId, AppAccess.Operation.read)
+                        || !access.allowsCurrent(appId, AppAccess.Operation.edit))) missing();
         AppClient app = apps.findById(appId).orElseThrow(WorkflowTargets::notFound);
         if (Boolean.TRUE.equals(app.getIsRemoved())
                 || !Boolean.TRUE.equals(app.getIsRelease())
