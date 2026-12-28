@@ -42,7 +42,15 @@ public class ScopedWorkflowController {
         return targets.list(appId, pageId, revision, cursor, limit);
     }
 
-    public record Subscribe(String appId, String pageId) {}
+    public record Subscribe(String appId, String pageId, Boolean receiveShared) {}
+
+    @GetMapping("/subscriptions/{id}/deliveries")
+    public Map<String, Object> deliveries(
+            @RequestHeader("Authorization") String auth,
+            @PathVariable String id,
+            @RequestParam(defaultValue = "0") long after) {
+        return service.deliveries(service.identity(auth), id, after);
+    }
 
     @PostMapping("/subscriptions")
     public Map<String, Object> subscribe(
@@ -57,6 +65,8 @@ public class ScopedWorkflowController {
                 sub.page().pageId(),
                 "revision",
                 sub.page().revision(),
+                "receiveShared",
+                Boolean.TRUE.equals(input.receiveShared()) && service.openChannel(sub),
                 "expiresAt",
                 sub.expiresAt());
     }

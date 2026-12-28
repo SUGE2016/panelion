@@ -103,6 +103,7 @@ public class WorkflowReleaseController {
     private Plan prepare(Command input) {
         if (input.appId() == null || input.expectedRevision() == null) throw invalid();
         Draft live = drafts.load(input.appId());
+        access.require(input.appId(), AppAccess.Operation.edit);
         if (!live.revision().equals(input.expectedRevision())) throw stale();
         Integer target = input.previousPublishedRevision();
         var history =
@@ -145,6 +146,15 @@ public class WorkflowReleaseController {
                     identity.put("engineUser", prepared.identity());
                 }
                 ports.checkTargets(route, config);
+                if ("broadcast".equals(WorkflowSchema.delivery(config))) {
+                    var targets = config.getJSONObject("broadcastTargets");
+                    for (String id : targets.keySet()) {
+                        if (id.equals(page.getId())
+                                || Boolean.TRUE.equals(draft.page(id).getDisabled()))
+                            throw invalid();
+                        draft.ports(id, scope).checkOutputs(targets.getJSONObject(id));
+                    }
+                }
                 if (handler.hasContract()) contracts.put(route.getId(), config.toJSONString());
                 dependencies.put(route.getId(), List.of(identity, config));
             }

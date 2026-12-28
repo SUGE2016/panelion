@@ -10,6 +10,7 @@ import java.util.*;
 @RestController
 public class AppAccessController {
     private final AppAccess access;
+    @jakarta.annotation.Resource private AppResources resources;
     private final com.cloume.maps.flexibleKanban.dao.AppRepository apps;
     private final String editorUrl;
     private final HandlerRegistry handlers;
@@ -78,6 +79,32 @@ public class AppAccessController {
             throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "Invalid editor URL");
         }
+    }
+
+    @GetMapping("/api/v2/access/apps/{appId}/pages/{pageId}/limits")
+    public List<Map<String, Object>> limits(
+            @PathVariable String appId, @PathVariable String pageId) {
+        AppResources.same(appId, resources.page(pageId));
+        return access.limits(appId, pageId);
+    }
+
+    @PutMapping("/api/v2/access/apps/{appId}/pages/{pageId}/limits/{subject}")
+    public Map<String, Boolean> limit(
+            @PathVariable String appId,
+            @PathVariable String pageId,
+            @PathVariable String subject,
+            @RequestBody Set<AppAccess.Operation> permissions) {
+        AppResources.same(appId, resources.page(pageId));
+        access.limit(appId, pageId, subject, permissions);
+        return Map.of("updated", true);
+    }
+
+    @DeleteMapping("/api/v2/access/apps/{appId}/pages/{pageId}/limits/{subject}")
+    public Map<String, Boolean> inherit(
+            @PathVariable String appId, @PathVariable String pageId, @PathVariable String subject) {
+        AppResources.same(appId, resources.page(pageId));
+        access.limit(appId, pageId, subject, null);
+        return Map.of("updated", true);
     }
 
     @GetMapping("/api/access/mode")

@@ -61,15 +61,82 @@ export function matchesReply(frame, expected, after) {
 export async function accessMode() {
   return api("/api/access/mode", "GET");
 }
+const opening = new Map();
+const receivers = new Map();
+const subscriptionPath = "/api/v2/workflow/subscriptions";
+
 async function subscription(appId, pageId) {
-  const key = authorization() + ":" + appId + ":" + pageId;
+  const key = JSON.stringify([authorization(), appId, pageId]);
   const old = subscriptions.get(key);
   if (old && new Date(old.expiresAt).getTime() > Date.now() + 5000) return old;
-  const created = await api("/api/v2/workflow/subscriptions", "POST", { appId, pageId });
-  if (key === authorization() + ":" + appId + ":" + pageId) subscriptions.set(key, created);
-  return created;
+  if (!opening.has(key)) {
+    const request = api(subscriptionPath, "POST", { appId, pageId, receiveShared: true })
+      .then(created => {
+        if (opening.get(key) === request && key === JSON.stringify([authorization(), appId, pageId])) {
+          subscriptions.set(key, created);
+        }
+        return created;
+      }).finally(() => {
+        if (opening.get(key) === request) opening.delete(key);
+      });
+    opening.set(key, request);
+  }
+  return opening.get(key);
+}
+
+export function matchesDelivery(frame, sub, after) {
+  return !!(frame && frame.target && frame.result && Number.isSafeInteger(frame.offset) &&
+    frame.offset > after && frame.target.appId === sub.appId && frame.target.pageId === sub.pageId &&
+    frame.target.revision === sub.revision);
+}
+
+// One passive reader per mounted page. A retry reads the same cursor, never starts work.
+function receiveShared(appId, pageId, onResult, onError) {
+  const owner = authorization();
+  const key = JSON.stringify([owner, appId, pageId]);
+  if (receivers.has(key)) return;
+  const reader = new AbortController();
+  receivers.set(key, reader);
+  let after = 0;
+  let previous;
+  let timer;
+  let enabled;
+  const active = () => !reader.signal.aborted && authorization() === owner;
+  reader.signal.addEventListener("abort", () => clearTimeout(timer));
+  async function poll() {
+    if (!active()) return;
+    try {
+      if (enabled === undefined) enabled = (await accessMode()).mode === "controlled";
+      if (!active() || !enabled) return;
+      const sub = await subscription(appId, pageId);
+      if (!active() || !sub.receiveShared) return;
+      if (previous !== sub.id) after = 0;
+      previous = sub.id;
+      const path = subscriptionPath + "/" + encodeURIComponent(sub.id) + "/deliveries?after=" + after;
+      const batch = await api(path, "GET", undefined, reader.signal);
+      for (const frame of batch.items) {
+        if (!active()) return;
+        if (matchesDelivery(frame, sub, after)) {
+          onResult(frame);
+          after = frame.offset;
+        }
+      }
+      after = Math.max(after, batch.after);
+    } catch (error) {
+      if (!active()) return;
+      if (error.status >= 400 && error.status < 500 && error.status !== 429) {
+        onError(error);
+        return;
+      }
+    }
+    if (active()) timer = setTimeout(poll, 1500);
+  }
+  poll();
 }
 export function resetScopedWorkflows() {
+  for (const reader of receivers.values()) reader.abort();
+  receivers.clear();
+  opening.clear();
   for (const job of jobs) job.abort();
   jobs.clear();
   resumable.clear();
@@ -204,6 +271,7 @@ async function follow(item, onResult, start) {
 }
 
 export function resumeScopedWorkflows(appId, pageId, onResult, onError) {
+  receiveShared(appId, pageId, onResult, onError);
   for (const key of resumable) {
     const item = pending.get(key);
     if (item.appId !== appId || item.pageId !== pageId) continue;

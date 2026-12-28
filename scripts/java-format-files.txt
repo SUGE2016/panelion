@@ -48,3 +48,4 @@ maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/servic
 maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/model/AuthoringReceipt.java
 maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/model/ReleaseApproval.java
 maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/service/Impl/ReleaseApprovals.java
+maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/service/Impl/LocalInputs.java

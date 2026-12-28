@@ -33,6 +33,9 @@ public class PageServiceImpl implements IPageService {
     private PageRepository pageRepository;
 
     @Autowired
+    private com.cloume.maps.flexibleKanban.security.access.AppAccess access;
+
+    @Autowired
     private PageClientRepository pageClientRepository;
 
     @Autowired
@@ -55,6 +58,8 @@ public class PageServiceImpl implements IPageService {
         //分页
         Pageable pageable = PageRequest.of(page, size, sort);
         Specification<MapsPage> specification = this.buildIntentSpecifications(isRemoved, disableSelect, name, appId);
+        var hidden = access.hiddenPages(appId);
+        if (!hidden.isEmpty()) specification = specification.and((root, query, cb) -> root.get("id").in(hidden).not());
         return pageRepository.findAll(specification, pageable);
     }
 
@@ -126,6 +131,8 @@ public class PageServiceImpl implements IPageService {
         //分页
         Pageable pageable = PageRequest.of(page, size, sort);
         Specification<MapsPageClient> specification = this.buildIntentSpecificationsVo(isRemoved, disableSelect, name, appId);
+        var hidden = access.hiddenPages(appId);
+        if (!hidden.isEmpty()) specification = specification.and((root, query, cb) -> root.get("id").in(hidden).not());
         return pageClientRepository.findAll(specification, pageable);
     }
 

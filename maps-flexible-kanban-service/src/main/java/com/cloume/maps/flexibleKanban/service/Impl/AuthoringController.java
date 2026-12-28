@@ -62,6 +62,7 @@ public class AuthoringController {
             if (access.controlled()) access.requireAdmin();
         } else if (input.appId() == null || input.expectedRevision() == null) throw invalid();
         drafts.editor(input.appId());
+        if (!create) access.require(input.appId(), AppAccess.Operation.edit);
         String key =
                 digest(
                         List.of(
