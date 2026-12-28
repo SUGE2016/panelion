@@ -87,9 +87,7 @@ def build(root):
     )
     tools = WIDGETS / "build/pack/node_modules"
     (project / "build/pack/node_modules").symlink_to(tools, target_is_directory=True)
-    lock = json.loads((WIDGETS / "build/pack/package-lock.json").read_text())[
-        "packages"
-    ]
+    lock = json.loads((WIDGETS / "build/pack/package-lock.json").read_text())["packages"]
     for path, package in lock.items():
         assert not path.endswith("/vue-template-compiler")
         if path.endswith(("/vue", "/@vue/compiler-sfc")):
@@ -100,9 +98,7 @@ def build(root):
         'module.exports={sources:[{type:"projects",dir:"packages/widgets"}]};'
     )
     probes = [
-        ("Probe" + runtime.capitalize(), runtime)
-        for runtime in RUNTIMES
-        if runtime != "vue2"
+        ("Probe" + runtime.capitalize(), runtime) for runtime in RUNTIMES if runtime != "vue2"
     ]
     for name, runtime in [*probes, ("ProbeLibraries", "vue3")]:
         args = [] if name == "ProbeVue3" else ["--runtime=" + runtime]
@@ -117,9 +113,7 @@ def build(root):
         if name == "ProbeLibraries":
             meta["libraries"] = ["echarts", "x6"]
             (base / "widget.json").write_text(json.dumps(meta))
-        source = (
-            REACT if runtime == "react" else VUE.replace("CLEANUP", "beforeUnmount")
-        )
+        source = REACT if runtime == "react" else VUE.replace("CLEANUP", "beforeUnmount")
         (base / meta["entry"]).write_text(source)
     # A legacy source declaration must fail before output cleanup.
     manifest = project / "packages/widgets/ProbeLibraries/widget.json"
@@ -193,9 +187,7 @@ def exercise(page, dist):
         list(RUNTIMES),
     )
     page.wait_for_function("mounts === 3")
-    assert page.evaluate(
-        "typeof Vue.configureCompat === 'function' && Vue !== window.vue"
-    )
+    assert page.evaluate("typeof Vue.configureCompat === 'function' && Vue !== window.vue")
     assert page.evaluate("window.vue.version.startsWith('2.') && !window.vue.compile")
     buttons = page.locator("button")
     assert buttons.all_text_contents() == ["first"] * 3
