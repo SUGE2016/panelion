@@ -15,7 +15,7 @@ function showWidgetErr(vm, text) {
   const prev = window.__kanbanFileErr || { key: "", at: 0 };
   if (text === prev.key && now - prev.at < 8000) return;
   window.__kanbanFileErr = { key: text, at: now };
-  if (vm.$Message) vm.$Message.error({ content: text, duration: 8 });
+  if (vm.$message) vm.$message.error({ message: text, duration: 8000 });
 }
 
 function refreshRegistration(vm) {

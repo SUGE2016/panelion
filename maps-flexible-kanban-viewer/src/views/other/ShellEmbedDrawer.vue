@@ -45,15 +45,15 @@
               <el-input v-model="form.embed.allow"></el-input>
             </el-form-item>
             <el-form-item :label="$t('pageEmbedReferrer')">
-              <el-select v-model="form.embed.referrerpolicy" style="width: 100%">
-                <el-option v-for="item in referrerPolicies" :key="item" :label="item" :value="item"></el-option>
-              </el-select>
+              <select v-model="form.embed.referrerpolicy" class="el-input__inner" :aria-label="$t('pageEmbedReferrer')">
+                <option v-for="item in referrerPolicies" :key="item" :value="item">{{ item }}</option>
+              </select>
             </el-form-item>
             <el-form-item :label="$t('pageEmbedLoading')">
-              <el-select v-model="form.embed.loading" style="width: 100%">
-                <el-option label="eager" value="eager"></el-option>
-                <el-option label="lazy" value="lazy"></el-option>
-              </el-select>
+              <select v-model="form.embed.loading" class="el-input__inner" :aria-label="$t('pageEmbedLoading')">
+                <option value="eager">eager</option>
+                <option value="lazy">lazy</option>
+              </select>
             </el-form-item>
             <el-form-item :label="$t('pageEmbedName')">
               <el-input v-model.trim="form.embed.name"></el-input>

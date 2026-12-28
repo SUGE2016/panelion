@@ -1,3 +1,4 @@
+import Vue from "vue";
 import { expect } from "chai";
 import AsyncComponent from "../../src/views/other/AsyncComponent.vue";
 import { ensureRuntime, loadWidget, evalWidgetPack, resolveWidgetExport, createCeHost } from "../../src/util/loadWidget";
@@ -26,6 +27,14 @@ describe("widget loading contract", () => {
 });
 
 describe("widget replacement", () => {
+  let installedVue;
+  beforeEach(() => {
+    installedVue = window.vue;
+    window.vue = Vue;
+  });
+  afterEach(() => {
+    window.vue = installedVue;
+  });
   const pack = (tag) => ({
     code: 0,
     result: JSON.stringify({ format: "custom-element", runtime: "vue2", tag }),

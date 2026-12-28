@@ -1,3 +1,4 @@
+import { px2rem, getAuthorities } from "./widgetLegacyApi";
 import service from '../api/request'
 import router from '../router'
 import Vue from 'vue';
@@ -5,7 +6,7 @@ import store from "../store/index.js";
 import { getPageId, setPageId, appPath } from "./pageSession";
 
 let v = new Vue();
-const widget = {}
+const widget = { px2rem, getAuthorities }
 // 获取configtable配置数据
 widget.getConfigTable = () => {
     let config_2021 = sessionStorage.getItem('config_2021') ? JSON.parse(sessionStorage.getItem('config_2021')) : {};
@@ -35,11 +36,6 @@ widget.formatDate = (date, fmt) => {
     }
     return fmt
 };
-// 获取组框架权限
-widget.getAuthorities = () => {
-    let authorities = sessionStorage.getItem('authorities') ? JSON.parse(sessionStorage.getItem('authorities')) : {};
-    return authorities;
-};
 
 // 获取系统信息
 widget.getSystemInfo = () => {
@@ -50,14 +46,6 @@ widget.getSystemInfo = () => {
 // Kept for the host event dispatcher and legacy integrations.
 widget.service = service;
 
-// 行内样式转rem的方法
-widget.px2rem = (px) => {
-    if (/%/ig.test(px)) { // 有百分号%，特殊处理，表述pc是一个有百分号的数，比如：90%
-        return px
-    } else {
-        return (parseFloat(px) / 192) + 'rem' // 这里的37.5，和rootValue值对应
-    }
-};
 // 截取一个字符传中间几位字符
 widget.cutCharacter = (str, strlength) => {
     if (str) {

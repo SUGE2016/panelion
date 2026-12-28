@@ -22,6 +22,27 @@ describe("widget input lifecycle", () => {
     });
   });
 
+  it("keeps the Vue 3 shell separate from late and built-in Vue 2 runtimes", () => {
+    const original = window.vue;
+    const shell = Object.assign(function Shell() {}, { version: "3.5.46" });
+    const legacy = Object.assign(function Legacy() {}, { version: "2.6.14" });
+    try {
+      delete window.vue;
+      const compat = Object.assign(function Compat() {}, { version: "2.6.14-compat:3.5.46" });
+      expect(installHost({ Vue: compat }).Vue).to.equal(undefined);
+      const host = installHost({ Vue: shell });
+      expect(host.Vue).to.equal(undefined);
+      window.vue = legacy;
+      expect(host.Vue).to.equal(legacy);
+      const builtin = installHost({ Vue: legacy });
+      delete window.vue;
+      expect(builtin.Vue).to.equal(legacy);
+    } finally {
+      if (original === undefined) delete window.vue;
+      else window.vue = original;
+    }
+  });
+
   it("requires fresh input after an id is reused and preserves other values", () => {
     const requests = [];
     const store = { state: { widgets: { pageEvent: {
