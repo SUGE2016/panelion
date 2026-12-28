@@ -231,6 +231,7 @@
 </template>
 
 <script>
+import "./util/widgetLibraries";
 import { reportWarning } from "@/util/diagnostics";
 import { mapMutations } from "vuex";
 import PdaMessageDrawer from "./components/PdaMessageDrawer";
