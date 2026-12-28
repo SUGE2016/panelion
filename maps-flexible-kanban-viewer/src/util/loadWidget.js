@@ -147,6 +147,7 @@ export function createCeHost(tag, widgetExport) {
       this.$el.appendChild(this._ce);
     },
     watch: {
+      $listeners: "pushProps",
       $attrs: {
         deep: true,
         handler() {
@@ -170,7 +171,8 @@ export function createCeHost(tag, widgetExport) {
         if (!this._ce) return;
         this._ce.widgetProps = Object.assign({}, this.$attrs);
         this._ce.widgetListeners = Object.assign({}, this.$listeners);
-        if (this._ce._vm) this._ce._vm.$forceUpdate();
+        if (typeof this._ce.refreshWidget === "function") this._ce.refreshWidget();
+        else if (this._ce._vm) this._ce._vm.$forceUpdate(); // Published Vue 2 packs.
       },
     },
     widgetExport: widgetExport || {},

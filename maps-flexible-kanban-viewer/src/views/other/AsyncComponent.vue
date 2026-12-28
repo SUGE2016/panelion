@@ -8,7 +8,7 @@
 
 <script>
 import { loadWidget } from "../../util/loadWidget";
-import { registerWidget, unregisterWidget } from "../../util/host";
+import { registerWidget } from "../../util/host";
 
 function showWidgetErr(vm, text) {
   const now = Date.now();
@@ -16,6 +16,14 @@ function showWidgetErr(vm, text) {
   if (text === prev.key && now - prev.at < 8000) return;
   window.__kanbanFileErr = { key: text, at: now };
   if (vm.$Message) vm.$Message.error({ content: text, duration: 8 });
+}
+
+function refreshRegistration(vm) {
+  if (vm._releaseRegistration) vm._releaseRegistration();
+  vm._releaseRegistration = registerWidget(vm.$attrs.id, {
+    pageId: vm.$attrs.pageId, localInputs: vm.localInputs,
+    emits: vm.emits, listens: vm.listens,
+  });
 }
 
 export default {
@@ -42,23 +50,9 @@ export default {
     },
   },
   inheritAttrs: true,
-  computed: {
-    registrationKey() {
-      return JSON.stringify([this.$attrs.pageId, this.$attrs.id, this.localInputs, this.emits, this.listens]);
-    },
-  },
-  created() {
-    this.$watch("registrationKey", () => {
-      if (this._releaseRegistration) this._releaseRegistration();
-      this._releaseRegistration = registerWidget(this.$attrs.id, {
-        pageId: this.$attrs.pageId, localInputs: this.localInputs,
-        emits: this.emits, listens: this.listens,
-      });
-    }, { immediate: true });
-  },
   beforeDestroy() {
     this.generation++;
-    unregisterWidget(this.$attrs.id);
+    if (this._releaseRegistration) this._releaseRegistration();
   },
   data() {
     return {
@@ -67,6 +61,9 @@ export default {
     };
   },
   computed: {
+    registrationKey() {
+      return JSON.stringify([this.$attrs.pageId, this.$attrs.id, this.localInputs, this.emits, this.listens]);
+    },
     source() {
       if (!this.url || this.revision == null || this.revision === "") return this.url;
       const separator = this.url.includes("?") ? "&" : "?";
@@ -74,11 +71,16 @@ export default {
     },
   },
   watch: {
+    registrationKey: {
+      immediate: true,
+      handler() { refreshRegistration(this); },
+    },
     source: {
       immediate: true,
       async handler(source) {
         const current = ++this.generation;
         if (!source) {
+          if (this.mode) refreshRegistration(this);
           this.mode = "";
           return;
         }
@@ -89,9 +91,8 @@ export default {
             this.mode = "";
             await this.$nextTick();
             if (current !== this.generation) return;
-            unregisterWidget(this.$attrs.id);
+            refreshRegistration(this);
           }
-          registerWidget(this.$attrs.id, { emits: this.emits, listens: this.listens });
           this.mode = next;
         } catch (e) {
           if (current === this.generation) {
