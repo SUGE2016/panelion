@@ -41,6 +41,8 @@ public class AuthSsoFlowController {
     @Resource
     private AuthOidcService authOidcService;
     @Resource
+    private com.cloume.maps.flexibleKanban.security.EditorDelegation editor;
+    @Resource
     private AuthPkceStore authPkceStore;
     @Resource
     private AuthTokenService authTokenService;
@@ -113,8 +115,10 @@ public class AuthSsoFlowController {
             return RestResponse.bad(-1, "token exchange empty");
         }
         Map<?, ?> info;
+        java.util.Set<String> editorApps = java.util.Set.of();
         try {
             info = authOidcService.userInfo(String.valueOf(token.get("access_token")));
+            editorApps = editor.allowedApps(info);
         } catch (HttpStatusCodeException ex) {
             info = authOidcService.claimsFromIdToken(token.get("id_token"));
         }
@@ -139,7 +143,7 @@ public class AuthSsoFlowController {
             user.setPassWord(passwordEncoder.encode(UUID.randomUUID().toString()));
             user = userService.save(user);
         }
-        AuthInfoVO issued = authTokenService.issue(user, ticket.remember);
+        AuthInfoVO issued = authTokenService.issue(user, ticket.remember, editorApps);
         ApiAudit.actor(request, user.getId());
         String dest = frontRedirect(issued, ticket.returnTo);
         if (StringUtils.hasText(dest)) {

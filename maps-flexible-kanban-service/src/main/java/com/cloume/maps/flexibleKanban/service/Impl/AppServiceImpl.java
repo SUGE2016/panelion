@@ -134,8 +134,14 @@ public class AppServiceImpl implements IAppService {
     }
 
     @Override
+    @Transactional
     public RestResponse<?> publishApp(String appId) {
+        if (appAccess.requiresApproval(appId)) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.FORBIDDEN, "Use the validated approval workflow");
+        }
         try {
+            appRepository.lockPublication(appId);
             App app = appRepository.getOne(appId);
             var scope = appAccess.handlerScope(appId);
             HandlerRegistry.Catalog handlers = null;
@@ -180,63 +186,83 @@ public class AppServiceImpl implements IAppService {
             Integer version = app.getReleaseVersion() == null ? 0 : app.getReleaseVersion();
             app.setReleaseVersion(version + 1);
             appRepository.save(app);
-            AppClient existing = appClientRepository.findById(appId).orElse(null);
-            boolean keepRelease = existing != null && Boolean.TRUE.equals(existing.getIsRelease());
-            AppClient appClient = existing != null ? existing : new AppClient();
-            BeanUtils.copyProperties(app, appClient);
-            appClient.setIsRelease(keepRelease);
-            appClientRepository.save(appClient);
-            synchronizationAppTheme(app);
-            //同步page表格
-            for (MapsPage mapsPage : mapsPageList) {
-                List<PageRoute> pageRouteList = routes.get(mapsPage.getId());
-                if (pageRouteList.size() > 0) {
-                    for (PageRoute pageRoute : pageRouteList) {
-                        PageRouteClient pageRoutevo = new PageRouteClient();
-                        BeanUtils.copyProperties(pageRoute, pageRoutevo);
-                        pageRoutevo.setFromPageId(pageRoute.getPageId());
-                        if (snapshots.containsKey(pageRoute.getId())) pageRoutevo.setDataString(snapshots.get(pageRoute.getId()));
-                        pageRouteClientRepository.save(pageRoutevo);
-                    }
-                }
-                List<PanelForPage> panelForPageList = panels.get(mapsPage.getId());
-                if (panelForPageList.size() > 0) {
-                    for (PanelForPage panelForPage : panelForPageList) {
-                        List<PanelWidgetRelation> panelWidgetRelationList = instances.get(panelForPage.getId());
-                        if (panelWidgetRelationList.size() > 0) {
-                            for (PanelWidgetRelation panelWidgetRelation : panelWidgetRelationList) {
-                                PanelWidgetRelationClient panelWidgetRelationClient = new PanelWidgetRelationClient();
-                                BeanUtils.copyProperties(panelWidgetRelation, panelWidgetRelationClient);
-                                panelWidgetRelationClientRepository.save(panelWidgetRelationClient);
-                            }
-                        }
-                        PanelForPageClient panelForPageClient = new PanelForPageClient();
-                        BeanUtils.copyProperties(panelForPage, panelForPageClient);
-                        panelForPageClientRepository.save(panelForPageClient);
-                    }
-                }
-                MapsPageClient mapsPageClient = new MapsPageClient();
-                BeanUtils.copyProperties(mapsPage, mapsPageClient);
-                pageClientRepository.save(mapsPageClient);
-                //同步page使用的theme
-                mapsPageClient.setOptions(JSON.parseObject(mapsPageClient.getOptionsString()));
-                ThemeClient mapsPagethemeClient = new ThemeClient();
-                if (mapsPage.getOptions().get("themeId") != null && !mapsPage.getOptions().get("themeId").toString().isEmpty()) {
-                    String mapsPageThemeId = mapsPage.getOptions().get("themeId").toString();
-                    Theme mapsPagetheme = themeRepository.getOne(mapsPageThemeId);
-                    BeanUtils.copyProperties(mapsPagetheme, mapsPagethemeClient);
-                    themeClientRepository.save(mapsPagethemeClient);
-
-                }
-            }
+            writeSnapshot(app, app.getReleaseVersion(), mapsPageList,
+                    routes.values().stream().flatMap(List::stream).toList(),
+                    panels.values().stream().flatMap(List::stream).toList(),
+                    instances.values().stream().flatMap(List::stream).toList(), snapshots);
         } catch (org.springframework.web.server.ResponseStatusException e) {
             throw e;
         } catch (Exception e) {
-            e.printStackTrace();
-            log.error("err:{}", e.getMessage());
+            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+            log.error("App publication failed", e);
             return RestResponse.bad(-400, "发版app失败");
         }
         return RestResponse.good("ok");
+    }
+
+    // A rollback may predate whole pages or individual bindings. Retire their client rows only.
+    void retireMissing(WorkflowDrafts.Draft snapshot) {
+        var pages = ids(snapshot.pages());
+        var routes = ids(snapshot.routes());
+        var panels = ids(snapshot.panels());
+        var instances = ids(snapshot.instances());
+        String appId = snapshot.app().getId();
+        for (var page : pageClientRepository.findAllByAppId(appId)) {
+            if (!pages.contains(page.getId())) page.setIsRemoved(true);
+            for (var route : pageRouteClientRepository.findAllByAppIdAndFromPageId(appId, page.getId()))
+                if (!routes.contains(route.getId())) route.setIsRemoved(true);
+            for (var panel : panelForPageClientRepository.findAllByPageId(page.getId())) {
+                if (!panels.contains(panel.getId())) panel.setIsRemoved(true);
+                for (var item : panelWidgetRelationClientRepository.findAllByPanelId(panel.getId()))
+                    if (!instances.contains(item.getId())) item.setIsRemoved(true);
+            }
+        }
+    }
+
+    private static java.util.Set<String> ids(List<? extends BaseResource> rows) {
+        return rows.stream().map(BaseResource::getId).collect(java.util.stream.Collectors.toSet());
+    }
+
+    // Shared by Creator publishing and validated releases. Never copy the enabled flag from history.
+    void writeSnapshot(App app, int version, List<MapsPage> pages, List<PageRoute> routes,
+                       List<PanelForPage> panels, List<PanelWidgetRelation> instances,
+                       Map<String, String> snapshots) {
+        AppClient client = appClientRepository.findById(app.getId()).orElseGet(AppClient::new);
+        boolean enabled = Boolean.TRUE.equals(client.getIsRelease());
+        BeanUtils.copyProperties(app, client);
+        client.setReleaseVersion(version);
+        client.setIsRelease(enabled);
+        appClientRepository.save(client);
+        synchronizationAppTheme(app);
+        for (PageRoute route : routes) {
+            PageRouteClient row = new PageRouteClient();
+            BeanUtils.copyProperties(route, row);
+            row.setFromPageId(route.getPageId());
+            if (snapshots.containsKey(route.getId())) row.setDataString(snapshots.get(route.getId()));
+            pageRouteClientRepository.save(row);
+        }
+        for (PanelWidgetRelation instance : instances) {
+            PanelWidgetRelationClient row = new PanelWidgetRelationClient();
+            BeanUtils.copyProperties(instance, row);
+            panelWidgetRelationClientRepository.save(row);
+        }
+        for (PanelForPage panel : panels) {
+            PanelForPageClient row = new PanelForPageClient();
+            BeanUtils.copyProperties(panel, row);
+            panelForPageClientRepository.save(row);
+        }
+        for (MapsPage page : pages) {
+            MapsPageClient row = new MapsPageClient();
+            BeanUtils.copyProperties(page, row);
+            pageClientRepository.save(row);
+            var options = JSON.parseObject(page.getOptionsString());
+            String themeId = options == null ? null : options.getString("themeId");
+            if (StringUtils.isNotBlank(themeId)) {
+                ThemeClient theme = new ThemeClient();
+                BeanUtils.copyProperties(themeRepository.getOne(themeId), theme);
+                themeClientRepository.save(theme);
+            }
+        }
     }
 
     @Override

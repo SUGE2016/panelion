@@ -8,6 +8,24 @@ from kanban_cli.client import KanbanError
 ROOT = "/api/v2/workflow"
 # Description, required arguments, optional arguments.
 OPERATIONS = {
+    "approval": ("查看发布或回滚申请", ("app", "approval"), ()),
+    "approve": ("批准指定版本", ("app", "approval", "revision", "digest"), ()),
+    "reject": ("拒绝指定版本", ("app", "approval", "revision", "digest"), ()),
+    "create": ("创建应用草稿或恢复原回执", ("request", "data"), ()),
+    "page": ("新建页面并返回默认槽位", ("app", "revision", "request", "data"), ()),
+    "place": ("放置元件", ("app", "revision", "request", "data"), ()),
+    "configure": ("配置元件实例", ("app", "revision", "request", "data"), ()),
+    "bind": ("创建或更新事件绑定", ("app", "revision", "request", "data"), ()),
+    "validate": ("校验草稿或指定发布快照", ("app", "revision"), ("previous",)),
+    "publish": ("发布已校验的草稿", ("app", "revision", "digest", "request"), ()),
+    "releases": ("查看可恢复的发布版本", ("app",), ("cursor",)),
+    "rollback": (
+        "按指定快照创建新发布版本",
+        ("app", "revision", "previous", "digest", "request"),
+        (),
+    ),
+    "drafts": ("发现草稿元件和未绑定事件", (), ("app", "page", "revision", "cursor", "limit")),
+    "preview": ("在独立测试环境试运行草稿绑定", ("app", "page", "binding", "revision", "data"), ()),
     "targets": ("发现可编排的应用、页面和绑定", (), ("app", "page", "revision", "cursor", "limit")),
     "handlers": ("查看应用获准使用的操作与引擎能力", ("app",), ()),
     "subscribe": ("为当前会话订阅发布页面", ("app", "page"), ()),
@@ -24,6 +42,7 @@ OPERATIONS = {
     "unsubscribe": ("关闭当前订阅", ("subscription",), ()),
 }
 TYPES = {
+    "previous": "integer",
     "data": "object",
     "deliveryOnly": "boolean",
     "limit": "integer",
@@ -74,12 +93,66 @@ def call(client, operation, args):
             raise KanbanError("流程路径标识无效")
 
     app, page, sub = args.get("app"), args.get("page"), args.get("subscription")
+    if operation in ("create", "page", "place", "configure", "bind"):
+        change = {"operation": operation, "idempotencyKey": args["request"], "data": args["data"]}
+        if app:
+            change.update(appId=app, expectedRevision=args["revision"])
+        return client.api("POST", ROOT + "/changes", data=change)
+    if operation == "approval":
+        return client.api(
+            "GET", ROOT + "/approvals", {"app-id": app, "approval-id": args["approval"]}
+        )
+    if operation in ("approve", "reject"):
+        return client.api(
+            "POST",
+            ROOT + "/approvals",
+            data={
+                "appId": app,
+                "approvalId": args["approval"],
+                "expectedRevision": args["revision"],
+                "validationDigest": args["digest"],
+                "approved": operation == "approve",
+            },
+        )
     if operation == "handlers":
         return client.api("GET", "/api/v1/access/apps/" + app + "/handlers")
-    if operation == "targets":
-        query = {"appId": app, "pageId": page}
+    if operation == "releases":
+        return client.api(
+            "GET", ROOT + "/releases", {"app-id": app, "cursor": args.get("cursor", 0)}
+        )
+    if operation in ("validate", "publish", "rollback"):
+        endpoint = {"validate": "validations", "publish": "releases", "rollback": "rollbacks"}[
+            operation
+        ]
+        payload = {"appId": app, "expectedRevision": args["revision"]}
+        for key, field in (
+            ("previous", "previousPublishedRevision"),
+            ("digest", "validationDigest"),
+            ("request", "idempotencyKey"),
+        ):
+            if key in args:
+                payload[field] = args[key]
+        return client.api("POST", ROOT + "/" + endpoint, data=payload)
+    if operation == "preview":
+        return client.api(
+            "POST",
+            ROOT + "/previews",
+            data={
+                "appId": app,
+                "pageId": page,
+                "bindingId": args["binding"],
+                "expectedRevision": args["revision"],
+                "data": args["data"],
+            },
+        )
+    if operation in ("targets", "drafts"):
+        query = (
+            {"app-id": app, "page-id": page}
+            if operation == "drafts"
+            else {"appId": app, "pageId": page}
+        )
         query.update({key: args[key] for key in ("revision", "cursor", "limit") if key in args})
-        return client.api("GET", ROOT + "/targets", query)
+        return client.api("GET", ROOT + "/" + operation, query)
     if operation == "subscribe":
         return client.api("POST", ROOT + "/subscriptions", data={"appId": app, "pageId": page})
     if operation == "unsubscribe":

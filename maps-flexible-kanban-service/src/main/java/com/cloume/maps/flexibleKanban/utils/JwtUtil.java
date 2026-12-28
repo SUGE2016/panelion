@@ -123,10 +123,19 @@ public class JwtUtil {
     }
 
     public String generateToken(String username, boolean remember) {
+        return generateToken(username, remember, java.util.Set.of());
+    }
+
+    public String generateToken(String username, boolean remember, java.util.Set<String> editorApps) {
         long ttl = remember ? rememberTtlMillis : sessionTtlMillis;
         Date now = new Date();
-        JWTClaimsSet claims = new JWTClaimsSet.Builder().subject(username).jwtID(UUID.randomUUID().toString())
-                .issueTime(now).expirationTime(new Date(now.getTime() + ttl)).build();
+        var builder = new JWTClaimsSet.Builder().subject(username).jwtID(UUID.randomUUID().toString())
+                .issueTime(now).expirationTime(new Date(now.getTime() + ttl));
+        if (!editorApps.isEmpty()) builder.claim("editorApps", java.util.List.copyOf(editorApps));
+        return sign(builder.build());
+    }
+
+    public String sign(JWTClaimsSet claims) {
         SignedJWT signed = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);
         try {
             signed.sign(new MACSigner(Base64.getDecoder().decode(secretKey)));

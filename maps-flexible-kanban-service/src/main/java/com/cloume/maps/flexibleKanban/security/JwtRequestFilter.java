@@ -6,7 +6,6 @@ import com.cloume.maps.flexibleKanban.service.AuthTokenService;
 import com.cloume.maps.flexibleKanban.utils.JwtUtil;
 import com.nimbusds.jwt.JWTClaimsSet;
 import java.io.IOException;
-import java.util.Collections;
 import java.util.Date;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -59,6 +58,14 @@ public class JwtRequestFilter extends OncePerRequestFilter {
             reject(request, response);
             return;
         }
+        Object purpose = claims.getClaim("purpose");
+        if (purpose != null && (!EditorDelegation.PURPOSE.equals(purpose)
+                || !"GET".equals(request.getMethod())
+                || !(request.getContextPath() + "/api/v2/workflow/targets").equals(request.getRequestURI())
+                || tokens.parentRevoked(claims.getClaim("parent")))) {
+            reject(request, response);
+            return;
+        }
         String username = claims.getSubject();
         Date expiry = claims.getExpirationTime();
         if (username == null || username.isBlank() || expiry == null
@@ -71,10 +78,11 @@ public class JwtRequestFilter extends OncePerRequestFilter {
             reject(request, response);
             return;
         }
-        CustomUserDetails principal = new CustomUserDetails(user.getUserName(), user.getPassWord(),
-                "admin".equals(user.getUserName())
-                        ? Collections.singletonList(new SimpleGrantedAuthority("ADMIN"))
-                        : Collections.emptyList());
+        var grants = new java.util.ArrayList<org.springframework.security.core.GrantedAuthority>();
+        if ("admin".equals(user.getUserName())) grants.add(new SimpleGrantedAuthority("ADMIN"));
+        if (purpose != null && claims.getClaim("editorApps") instanceof java.util.List<?> apps)
+            for (Object id : apps) grants.add(new SimpleGrantedAuthority(EditorDelegation.AUTHORITY + id));
+        CustomUserDetails principal = new CustomUserDetails(user.getUserName(), user.getPassWord(), grants);
         UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                 principal, null, principal.getAuthorities());
         authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));

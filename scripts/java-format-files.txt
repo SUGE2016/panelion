@@ -23,6 +23,7 @@ maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/securi
 maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/security/access/AppResources.java
 maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/workflow/routing/ScopedWorkflowController.java
 maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/workflow/routing/ScopedWorkflowService.java
+maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/security/EditorDelegation.java
 maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/workflow/routing/WorkflowTargets.java
 maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/workflow/routing/WorkflowSchema.java
 maps-flexible-kanban-service/src/test/java/com/cloume/maps/flexibleKanban/workflow/routing/WorkflowSchemaTest.java
@@ -37,3 +38,13 @@ maps-flexible-kanban-service/src/test/java/com/cloume/maps/flexibleKanban/workfl
 maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/workflow/routing/ExecutionControl.java
 maps-flexible-kanban-service/src/test/java/com/cloume/maps/flexibleKanban/config/BrokerEnvironmentPostProcessorTest.java
 maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/model/ResourceId.java
+maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/service/Impl/WorkflowDrafts.java
+maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/service/Impl/PreviewRunner.java
+maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/service/Impl/DraftWorkflowController.java
+maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/service/Impl/WorkflowReleaseController.java
+maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/model/WorkflowRelease.java
+maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/dao/WorkflowReleaseRepository.java
+maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/service/Impl/AuthoringController.java
+maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/model/AuthoringReceipt.java
+maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/model/ReleaseApproval.java
+maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/service/Impl/ReleaseApprovals.java

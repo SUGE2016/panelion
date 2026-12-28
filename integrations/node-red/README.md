@@ -45,11 +45,15 @@ python scripts/test_node_red_plugin.py
 
 ## 编排者资源选择
 
-双击 Event 节点，选择已保存并部署的 Connection，以编排者自己的 Panelion 账号登录，依次选择 App、Page、元件事件。面板显示输入字段和每个输出的接收元件；仅列出当前用户同时拥有 `read`、`edit` 的已发布资源。其他入口的绑定不可选。Reply 节点同步显示该绑定的 App、Page、接收元件和输出事件，未声明的输出会显示提示。
+双击 Event 节点，选择已保存并部署的 Connection，以编排者自己的 Panelion 账号登录，依次选择 App、Page、元件事件。面板显示输入字段和每个输出的接收元件；个人授权要求同时拥有 `read`、`edit`，企业组可单独授权已发布目标查询。其他入口的绑定不可选。Reply 节点同步显示该绑定的 App、Page、接收元件和输出事件，未声明的输出会显示提示。
 
 选择后保存、部署，入口校验请求的 App、Page、绑定 ID 和发布版本。App 重新发布后需要重新选择并部署，旧选择会拒绝新版本请求。已有未限定来源的节点继续按当前入口的服务端绑定接收请求；勾选“限定来源”可固定到一个已发布绑定。
 
-编排登录与执行 Connection 凭据分开：个人访问令牌只在当前编辑器页面内存保留十分钟，关闭/刷新页面后清除，密码提交后立即清空。清除登录不会修改已部署流程。资源代理只接受本次请求的个人令牌，不使用 Connection 的执行账号令牌。当前实现使用现有本地账号登录；OAuth/OIDC 单点登录、限制用途的委托令牌另行接入。
+编辑器登录时指定 `purpose=workflow.targets`，服务端直接签发最长十分钟的查询令牌，仅允许 `GET /api/v2/workflow/targets`。节点拒绝旧服务返回的通用访问令牌，升级时先更新服务。令牌仅保存在编辑器页面内存中，关闭或刷新后清除。密码提交后立即清空。资源代理不使用 Connection 执行凭据。
+
+已登录的宿主可用当前 Panelion 会话调用 `POST /api/v2/workflow/delegations`，仅将响应中的 `token` 作为 `X-Panelion-Editor-Token` 提交给 Node-RED 的 `GET panelion/editor/targets` 代理。委托不超过原会话有效期，原会话退出后失效。普通 App 授权每次查询时生效。独立编辑器登录表单使用本地账号，未传递宿主的通用访问令牌。
+
+受控模式可配置 `KANBAN_EDITOR_GROUPS`，示例为 `{"designers":["APP_ID"]}`。仅在登录时使用已配置 OIDC 提供方 UserInfo 的 `groups` 字符串数组。映射额外开放对应应用的已发布目标查询，不授予草稿编辑、执行、审批、发布或管理权限。应用内处理器授权仍生效。组映射委托最晚于单点登录十分钟后到期，须重新登录刷新组成员关系。未提供 groups 时沿用个人授权。
 
 代理位于 Node-RED Admin API 下，要求 `flows.write` 权限；服务端仅访问已部署 Connection 中的地址，禁止跟随重定向，限制响应大小并设置请求超时。生产环境需同时保护 Node-RED 与 Panelion 的 HTTPS 和登录入口，配置方法见 [Node-RED 官方安全说明](https://nodered.org/docs/user-guide/runtime/securing-node-red)。
 

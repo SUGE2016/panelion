@@ -5,6 +5,7 @@ import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
 import com.cloume.maps.flexibleKanban.handler.HandlerDescriptor;
 import com.cloume.maps.flexibleKanban.handler.WidgetPorts;
+import com.cloume.maps.flexibleKanban.model.PageRoute;
 import com.cloume.maps.flexibleKanban.model.PanelWidgetRelation;
 import com.cloume.maps.flexibleKanban.model.Widget;
 import com.cloume.maps.flexibleKanban.security.access.AppAccess;
@@ -105,6 +106,25 @@ final class LocalInputs {
     private static ResponseStatusException invalidContract(String key) {
         return new ResponseStatusException(
                 HttpStatus.UNPROCESSABLE_ENTITY, "Invalid handler binding: " + key);
+    }
+
+    void checkTargets(PageRoute route, JSONObject config) {
+        var source = instances.get(route.getWidgetId());
+        if (source == null
+                || route.getEventName() == null
+                || !declares(source, "emits", route.getEventName()))
+            throw invalidContract("source");
+        if (config.get("inputs") instanceof JSONObject inputs
+                && !instances.keySet().containsAll(inputs.values()))
+            throw invalidContract("inputs");
+        if (!config.containsKey("outputs")) return;
+        if (!(config.get("outputs") instanceof JSONObject outputs)
+                || outputs.isEmpty()
+                || outputs.size() > 64) throw invalidContract("outputs");
+        for (String key : outputs.keySet()) {
+            var target = instances.get(outputs.get(key));
+            if (target == null || !declares(target, "listens", key)) throw invalidContract(key);
+        }
     }
 
     private boolean declares(PanelWidgetRelation row, String key, String name) {
