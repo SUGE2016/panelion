@@ -34,6 +34,26 @@ public class WorkflowReleaseController {
     private final AppServiceImpl publisher;
     private final TransactionTemplate transactions;
     private final EntityManager em;
+    private final ReleaseApprovals approvals;
+
+    public record Decision(
+            String appId,
+            String approvalId,
+            String expectedRevision,
+            String validationDigest,
+            Boolean approved)
+            implements DraftCommand {}
+
+    @GetMapping("/approvals")
+    public Map<String, Object> approval(
+            @RequestParam("app-id") String app, @RequestParam("approval-id") String id) {
+        return approvals.read(app, id);
+    }
+
+    @PostMapping("/approvals")
+    public Map<String, Object> decide(@RequestBody Decision input) {
+        return approvals.decide(input);
+    }
 
     public record Command(
             String appId,
@@ -205,6 +225,8 @@ public class WorkflowReleaseController {
                         for (var theme : snapshot.themes().values())
                             checkDependency(Theme.class, theme);
                     }
+                    var pending = approvals.pending(input, key, payload, actor);
+                    if (pending.isPresent()) return pending.get();
                     var app = current.app();
                     int version = Objects.requireNonNullElse(app.getReleaseVersion(), 0) + 1;
                     var record =

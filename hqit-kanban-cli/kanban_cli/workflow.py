@@ -8,6 +8,9 @@ from kanban_cli.client import KanbanError
 ROOT = "/api/v2/workflow"
 # Description, required arguments, optional arguments.
 OPERATIONS = {
+    "approval": ("查看发布或回滚申请", ("app", "approval"), ()),
+    "approve": ("批准指定版本", ("app", "approval", "revision", "digest"), ()),
+    "reject": ("拒绝指定版本", ("app", "approval", "revision", "digest"), ()),
     "create": ("创建应用草稿或恢复原回执", ("request", "data"), ()),
     "page": ("新建页面并返回默认槽位", ("app", "revision", "request", "data"), ()),
     "place": ("放置元件", ("app", "revision", "request", "data"), ()),
@@ -95,6 +98,22 @@ def call(client, operation, args):
         if app:
             change.update(appId=app, expectedRevision=args["revision"])
         return client.api("POST", ROOT + "/changes", data=change)
+    if operation == "approval":
+        return client.api(
+            "GET", ROOT + "/approvals", {"app-id": app, "approval-id": args["approval"]}
+        )
+    if operation in ("approve", "reject"):
+        return client.api(
+            "POST",
+            ROOT + "/approvals",
+            data={
+                "appId": app,
+                "approvalId": args["approval"],
+                "expectedRevision": args["revision"],
+                "validationDigest": args["digest"],
+                "approved": operation == "approve",
+            },
+        )
     if operation == "handlers":
         return client.api("GET", "/api/v1/access/apps/" + app + "/handlers")
     if operation == "releases":

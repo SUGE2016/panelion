@@ -98,6 +98,15 @@ public class AppAccess {
             jdbc.update("INSERT INTO app_handler_grant(app_id,handler_id) VALUES(?,?)", appId, id);
     }
 
+    @Value("${kanban.publish.approval.apps:}")
+    private String policy;
+
+    public boolean requiresApproval(String id) {
+        return java.util.Arrays.stream(policy.split(","))
+                .map(String::trim)
+                .anyMatch(s -> s.equals("*") || s.equals(id));
+    }
+
     public boolean controlled() {
         return controlled;
     }
