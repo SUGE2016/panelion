@@ -1,0 +1,12 @@
+{
+  "name": "panelion-legacy-runtime",
+  "private": true,
+  "version": "1.0.0",
+  "dependencies": {
+    "vue": "2.6.14",
+    "element-ui": "2.15.14",
+    "vuex": "3.6.2",
+    "@antv/x6-vue-shape": "1.5.4",
+    "@vue/composition-api": "1.7.2"
+  }
+}

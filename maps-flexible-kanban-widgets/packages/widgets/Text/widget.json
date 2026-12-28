@@ -1,7 +1,7 @@
 {
   "name": "Text",
   "tag": "kb-text",
-  "runtime": "vue2",
+  "runtime": "vue3",
   "kind": "core",
   "version": "v1.0.5",
   "description": "显示文案，可静态可听事件",

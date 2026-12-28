@@ -50,7 +50,7 @@ export default {
     this.loadConfig();
     this._offConfig = watchConfig(this.id, (next) => this.loadConfig(next));
   },
-  beforeDestroy() {
+  beforeUnmount() {
     if (this._offConfig) this._offConfig();
   },
   methods: {

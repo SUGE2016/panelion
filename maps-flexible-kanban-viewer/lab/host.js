@@ -33,4 +33,4 @@ function clear() {
   }
   active.clear();
 }
-window.probe = { host, mount, clear, active, ensureRuntime, emitter };
+window.probe = { host, mount, clear, active, ensureRuntime, emitter, properties: store.state.widgets.pageDataProperties };

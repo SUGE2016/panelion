@@ -79,7 +79,7 @@ export default {
       this.bindIdle();
     },
   },
-  beforeDestroy() {
+  beforeUnmount() {
     this.unbindIdle();
     if (this._offConfig) this._offConfig();
   },

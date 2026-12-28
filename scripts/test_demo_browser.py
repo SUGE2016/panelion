@@ -115,13 +115,15 @@ def main():
                     page.on("pageerror", lambda error: errors.append(str(error)))
                     page.goto(f"http://127.0.0.1:{server.server_port}/#/login")
                     page.get_by_placeholder("用户名", exact=True).fill("admin")
-                    assert page.evaluate("!window.X6 && !window.vue.prototype.$echarts")
+                    assert page.evaluate(
+                        "!window.X6 && !window.echarts && !window.vue && !widgetHost.Vue"
+                    )
                     page.get_by_placeholder("密码", exact=True).fill(service.password)
                     page.get_by_role("button", name="登录", exact=True).click()
                     card = page.get_by_text("通用生产看板", exact=True)
                     expect(card).to_be_visible(timeout=30000)
                     assert page.evaluate(
-                        "!window.X6 && !window.echarts && !window.vue.prototype.$echarts"
+                        "!window.X6 && !window.echarts && !window.vue && !widgetHost.Vue"
                     )
                     assert not messages, messages
                     base = page.url.split("#")[0]
@@ -130,7 +132,7 @@ def main():
                     page.goto(link)
                     expect(dashboard).to_be_visible(timeout=15000)
                     assert page.evaluate(
-                        "!window.X6 && !window.echarts && !window.vue.prototype.$echarts"
+                        "!window.X6 && !window.echarts && window.vue === widgetHost.Vue && !window.vue.prototype.$echarts"
                     )
                     selected = "JSON.parse(localStorage.selectAppInfo).id"
                     assert page.evaluate(selected) == published["app_id"]

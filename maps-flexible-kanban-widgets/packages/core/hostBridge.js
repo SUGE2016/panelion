@@ -1,5 +1,5 @@
 /**
- * 旧 Vue2 内建件接入宿主标准事件模型。
+ * 通用元件接入宿主标准事件模型。
  *
  * 规则：元件只 emit event、listen 结果，不碰任何接口。
  * - emitEvent   → window.widgetHost.emit：宿主查页面绑定，有 handler 才代为提交
@@ -61,4 +61,15 @@ export function listenResults(id, names, onResult) {
       if (typeof h.off === "function") h.off({ id, name }, fn);
     });
   };
+}
+
+export function controlSize(size) {
+  return size === "mini" ? "small" : size === "medium" || !size ? "default" : size;
+}
+
+export function listenRefresh(ids, fn) {
+  const h = host();
+  const events = uniq(ids).map((id) => ({ id, name: "refresh" }));
+  events.forEach((event) => h?.on?.(event, fn));
+  return () => events.forEach((event) => h?.off?.(event, fn));
 }

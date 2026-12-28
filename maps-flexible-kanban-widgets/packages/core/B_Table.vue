@@ -2,25 +2,26 @@
   <div class="table" :style="`background-color:${config.background}`">
     <div class="tableHeader" :style="config && config.isRefresh && !config.title ? 'justify-content: end;' : ''">
       <span>{{ config.title }}</span>
-      <i v-if="config.isRefresh" class="el-icon-refresh-right titleIcon" @click="refresh"></i>
+      <button v-if="config.isRefresh" type="button" class="titleIcon" aria-label="刷新" @click="refresh()">↻</button>
     </div>
-    <el-table v-loading="loading" :data="tableData" :stripe="config.stripe" :border="config.border" :size="config.size"
+    <el-table v-loading="loading" :data="tableData" :stripe="config.stripe" :border="config.border" :size="controlSize(config.size)"
       :show-header="config.showHeader" :highlight-current-row="config.highlightCurrentRow" @row-click="rowClick"
       @selection-change="handleSelectionChange" style="width: 100%" height="100%">
       <el-table-column type="selection" width="50" v-if="config.isSelection">
       </el-table-column>
       <el-table-column :prop="item.prop" :label="item.label" v-for="item in tableColumn" :key="item.prop">
       </el-table-column>
-      <div slot="append" style="text-align: center">
-        <!--在此处添加你想要插入在表格最后一行的内容-->
-      </div>
     </el-table>
   </div>
 </template>
 
 <script>
+import { ElTable, ElTableColumn } from "element-plus/es/components/table/index.mjs";
+import "element-plus/es/components/table/style/css.mjs";
+import { vLoading } from "element-plus/es/components/loading/index.mjs";
+import "element-plus/es/components/loading/style/css.mjs";
 import setTable from "./baseWidget/table/Modal/setTable.vue";
-import { emitEvent, listenResults, readProperties } from "./hostBridge";
+import { controlSize, emitEvent, listenResults, listenRefresh, readProperties } from "./hostBridge";
 export default {
   name: "B_Table",
   data() {
@@ -72,9 +73,12 @@ export default {
         },
       ], //需要主框架注册的监听的路由跳转事件事件
       unbindResults: null,
+      unbindRefresh: null,
+      loadingTimer: null,
     };
   },
-  components: {},
+  components: { ElTable, ElTableColumn },
+  directives: { loading: vLoading },
   created() {
     // 获取权限
     // 根据保存的widget属性判断执行什么
@@ -110,13 +114,13 @@ export default {
       if (name === "rowClick") this.watchRowClick(payload);
       else this.onResult(payload);
     });
-    this.$EventBus.$on(this.id + "_refresh", this.refresh);
-    this.$EventBus.$on(this.pageId + "_refresh", this.refresh);
+    this.unbindRefresh = listenRefresh([this.id, this.pageId], this.refresh);
   },
   computed: {
   },
   props: ["id", "widgetstate", "pageId", "listen"],
   methods: {
+    controlSize,
     // 主框架点击编辑触发widget事件
     getEditComponents() {
       return this.attribute;
@@ -133,7 +137,8 @@ export default {
       this.loading = true;
       emitEvent(this.id, "init", query);
       // 没有 handler 回结果时不能一直转圈
-      setTimeout(() => { this.loading = false; }, 3000);
+      clearTimeout(this.loadingTimer);
+      this.loadingTimer = setTimeout(() => { this.loading = false; }, 3000);
     },
     // 结果：{ tableData, tableColumn }（对象或数组均可）；纯数组视作 tableData
     onResult(value) {
@@ -195,10 +200,10 @@ export default {
     }
   },
   watch: {},
-  beforeDestroy() {
+  beforeUnmount() {
     if (this.unbindResults) this.unbindResults();
-    this.$EventBus.$off(this.id + "_refresh", this.refresh);
-    this.$EventBus.$off(this.pageId + "_refresh", this.refresh);
+    if (this.unbindRefresh) this.unbindRefresh();
+    clearTimeout(this.loadingTimer);
   },
 };
 </script>
@@ -223,6 +228,9 @@ export default {
     }
 
     .titleIcon {
+      border: 0;
+      background: transparent;
+      cursor: pointer;
       font-size: 16px;
     }
   }

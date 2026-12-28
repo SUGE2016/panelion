@@ -16,9 +16,10 @@ const { execFileSync } = require("child_process");
 const { writeGlyphIcon } = require("../cli/png-icon");
 
 const projectRoot = path.resolve(__dirname, "../..");
-const RUNTIMES = ["vue2", "vue3", "react"];
+const RUNTIMES = ["vue3", "react"];
 
 function assertRuntime(runtime, where) {
+  if (runtime === "vue2") throw new Error(`${where} 为 Vue 2 源码，请使用旧版打包器或迁移到 Vue 3。已发布元件可直接加载。`);
   if (RUNTIMES.indexOf(runtime) < 0) {
     throw new Error(`${where} 必须声明 runtime：${RUNTIMES.join(" / ")}`);
   }
@@ -193,7 +194,7 @@ function resolveWidgets(config, includeNames) {
         file,
         relativeFile,
         sourceDir,
-        runtime: "vue2",
+        runtime: "vue3",
         tag: `kb-${toKebab(name)}`,
         version: "v1.0.0",
         description: name,
@@ -377,15 +378,13 @@ function wrapPrelude(file, widget) {
   fs.writeFileSync(file, `${head.slice(0, -1)},install:function(alias){var api=${inner};api.register(alias||api.tag);return api}}`, "utf8");
 }
 
-function installValidateGlobals(dom) {
-  const Vue = require(path.join(packModules, "vue/dist/vue.common.js"));
-  const Vuex = require(path.join(packModules, "vuex"));
-  dom.window.vue = Vue;
-  dom.window.Vue = Vue;
-  dom.window.Vue3 = require(path.join(packModules, "vue3/dist/vue.cjs.js"));
-  dom.window.React = require(path.join(packModules, "react"));
-  dom.window.ReactDOM = require(path.join(packModules, "react-dom/client"));
-  dom.window.vuex = Vuex;
+function installValidateGlobals(dom, runtime) {
+  if (runtime === "vue3") {
+    dom.window.Vue3 = require(path.join(packModules, "vue/dist/vue.cjs.js"));
+  } else if (runtime === "react") {
+    dom.window.React = require(path.join(packModules, "react"));
+    dom.window.ReactDOM = require(path.join(packModules, "react-dom/client"));
+  }
   dom.window.Axios = {
     create() {
       return this;
@@ -397,7 +396,7 @@ function installValidateGlobals(dom) {
   };
 }
 
-function validateBundle(file, expectedName) {
+function validateBundle(file, expectedName, runtime) {
   const dom = new JSDOM("<!doctype html><html><head></head><body></body></html>", {
     url: "http://localhost/",
     pretendToBeVisual: true,
@@ -413,7 +412,7 @@ function validateBundle(file, expectedName) {
     HTMLElement: global.HTMLElement,
   };
 
-  installValidateGlobals(dom);
+  installValidateGlobals(dom, runtime);
   global.window = dom.window;
   global.document = dom.window.document;
   global.navigator = dom.window.navigator;
@@ -433,6 +432,7 @@ function validateBundle(file, expectedName) {
       throw new Error("产物必须是 Custom Element（format=custom-element + tag）");
     }
     assertRuntime(exported.runtime, expectedName);
+    if (exported.runtime !== runtime) throw new Error("元件运行时与构建声明不符");
     if (exported.name !== expectedName) {
       throw new Error(`组件 name 为 ${exported.name}，预期为 ${expectedName}`);
     }
@@ -566,7 +566,6 @@ async function main() {
     sourceMap: config.sourceMap === true,
   };
   const widgets = resolveWidgets(config, includeNames);
-
   if (config.clean !== false && !args["no-clean"]) {
     rimraf.sync(outputDir);
     rimraf.sync(`${outputDir}.zip`);
@@ -591,7 +590,7 @@ async function main() {
       }
     }
     if (config.validate !== false) {
-      validateBundle(outFile, widget.name);
+      validateBundle(outFile, widget.name, widget.runtime);
     }
   }
 

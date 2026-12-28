@@ -86,7 +86,7 @@ export default {
     },
     methods: {
         addParam() {
-            if (!this.config.params) this.$set(this.config, "params", []);
+            if (!this.config.params) this.config.params = [];
             this.config.params.push({ key: "", value: "" });
         },
         removeParam(index) {
@@ -154,7 +154,7 @@ export default {
     line-height: 28px;
 }
 
-.embed-param ::v-deep .el-input__inner {
+.embed-param :deep(.el-input__inner) {
     height: 28px;
     line-height: 28px;
     font-size: 13px;

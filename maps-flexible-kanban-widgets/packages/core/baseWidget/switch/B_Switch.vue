@@ -1,15 +1,16 @@
 <template>
-  <!-- 对于绑定到style上的px需要通过px2rem转成rem -->
   <div :style="`background-color:${config.background};justify-content:${config.align};`
     " class="switch">
-    <el-switch :class="{ 'full-switch': config.isFull }" :disabled="config.disabled" :width="config.width"
-      :active-text="config.activeText" :inactive-text="config.inactiveText" :active-value="config.activeValue"
-      :inactive-value="config.inactiveValue" v-model="switchValue" @change="switchChange">
+    <el-switch :class="{ 'full-switch': config.isFull }" :disabled="config.disabled" :width="Number(config.width) || 40"
+      :active-text="config.activeText" :inactive-text="config.inactiveText" :active-value="config.activeValue ?? true"
+      :inactive-value="config.inactiveValue ?? false" v-model="switchValue" @change="switchChange">
     </el-switch>
   </div>
 </template>
 
 <script>
+import { ElSwitch } from "element-plus/es/components/switch/index.mjs";
+import "element-plus/es/components/switch/style/css.mjs";
 import setSwitch from "./Modal/setSwitch.vue";
 import { emitEvent, readProperties } from "../../hostBridge";
 export default {
@@ -49,7 +50,7 @@ export default {
       ], //需要主框架注册的监听的路由跳转事件事件
     };
   },
-  components: {},
+  components: { ElSwitch },
   created() {
     // 获取权限
     // this.getAuthorities();
@@ -73,6 +74,7 @@ export default {
           align: null,
         };
     }
+    this.switchValue = this.config.inactiveValue ?? false;
   },
   mounted() {
     this.$emit("init", {
@@ -90,23 +92,11 @@ export default {
     getEditComponents() {
       return this.attribute;
     },
-    // 获取zhu框架中的权限
-    getAuthorities() {
-      // 拿到所有的权限
-      const allAuthorities = this.$widget.getAuthorities();
-      //   根据权限标识拿到当前widget自己的权限
-      this.authorities = Object.assign({}, allAuthorities[""]);
-    },
     // 开关切换
     switchChange() {
       if (this.widgetstate) return;
       if (this.config.isFull) {
-        // 当是全屏功能时
-        if (this.switchValue) {
-          this.$EventBus.$emit("fullScreen");
-        } else {
-          this.$EventBus.$emit("exitScreen");
-        }
+        window.widgetHost?.setFullscreen?.(this.id, this.switchValue === (this.config.activeValue ?? true));
       } else {
         const value =
           this.switchValue == "true"
@@ -120,9 +110,6 @@ export default {
     },
   },
   watch: {},
-  beforeDestroy() {
-    // 销毁监听的事件
-  },
 };
 </script>
 
@@ -146,11 +133,11 @@ export default {
     align-items: center;
     justify-content: space-around;
 
-    ::v-deep .el-switch__label.is-active {
+    :deep(.el-switch__label.is-active) {
       color: #fff;
       font-size: 18px;
     }
-    ::v-deep .el-switch__core{
+    :deep(.el-switch__core) {
       width: 40px !important;
     }
   }

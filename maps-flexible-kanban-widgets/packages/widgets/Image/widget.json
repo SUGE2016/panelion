@@ -1,7 +1,7 @@
 {
   "name": "Image",
   "tag": "kb-image",
-  "runtime": "vue2",
+  "runtime": "vue3",
   "kind": "core",
   "version": "v1.0.3",
   "description": "显示图片，可配地址或听事件里的 url",
