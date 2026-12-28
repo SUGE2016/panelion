@@ -111,53 +111,10 @@ function shared(options) {
   };
 }
 
-function createVue2Config(options) {
+function createVue3Config(options) {
   const { VueLoaderPlugin } = packRequire("vue-loader");
   const modules = packModules();
-  const base = shared(options);
-  return Object.assign({}, base, {
-    entry: path.join(__dirname, "widget-export-entry.js"),
-    resolve: {
-      extensions: [".js", ".vue", ".json"],
-      modules: [modules, path.resolve(options.projectRoot, "node_modules")],
-      alias: {
-        vue$: path.join(modules, "vue/dist/vue.esm.js"),
-        vue: path.join(modules, "vue"),
-        vuex: path.join(modules, "vuex"),
-        axios: path.join(modules, "axios"),
-        echarts: path.join(modules, "echarts"),
-        "element-ui": path.join(modules, "element-ui"),
-        "vue-template-compiler": path.join(modules, "vue-template-compiler"),
-      },
-    },
-    externalsType: "window",
-    externals: { vue: "vue", vuex: "vuex", axios: "Axios" },
-    module: {
-      rules: [
-        { test: /\.vue$/, loader: "vue-loader" },
-        {
-          test: /\.js$/,
-          exclude: /node_modules/,
-          loader: "babel-loader",
-          options: {
-            babelrc: false,
-            configFile: false,
-            presets: [[packRequire("@babel/preset-env"), { modules: "commonjs" }]],
-          },
-        },
-        { test: /\.css$/, use: cssUse() },
-        { test: /\.s[ac]ss$/i, use: sassUse(options.projectRoot) },
-        assetRule(),
-      ],
-    },
-    plugins: [new VueLoaderPlugin()].concat(base.plugins),
-  });
-}
-
-function createVue3Config(options) {
-  const { VueLoaderPlugin } = packRequire("vue-loader-v17");
-  const modules = packModules();
-  const vue3 = path.join(modules, "vue3");
+  const vue3 = path.join(modules, "vue");
   const base = shared(options);
   return Object.assign({}, base, {
     entry: path.join(__dirname, "widget-export-entry-vue3.js"),
@@ -173,7 +130,7 @@ function createVue3Config(options) {
     externals: { vue: "Vue3" },
     module: {
       rules: [
-        { test: /\.vue$/, loader: path.join(modules, "vue-loader-v17") },
+        { test: /\.vue$/, loader: path.join(modules, "vue-loader") },
         {
           test: /\.js$/,
           exclude: /node_modules/,
@@ -181,7 +138,7 @@ function createVue3Config(options) {
           options: {
             babelrc: false,
             configFile: false,
-            presets: [[packRequire("@babel/preset-env"), { modules: "commonjs" }]],
+            presets: [[packRequire("@babel/preset-env"), { modules: false }]],
           },
         },
         { test: /\.css$/, use: cssUse() },
@@ -232,7 +189,7 @@ function createReactConfig(options) {
 
 function createRuntimeWebpackConfig(options) {
   const modules = packModules();
-  const vue3 = path.join(modules, "vue3");
+  const vue3 = path.join(modules, "vue");
   const isVue3 = options.runtime === "vue3";
   return {
     name: `runtime-${options.runtime}`,
@@ -275,13 +232,10 @@ function createRuntimeWebpackConfig(options) {
 }
 
 function createWidgetWebpackConfig(options) {
-  const runtime = options.runtime || "vue2";
+  const runtime = options.runtime || "vue3";
   if (runtime === "vue3") return createVue3Config(options);
   if (runtime === "react") return createReactConfig(options);
-  if (runtime !== "vue2") {
-    throw new Error(`不支持的 runtime：${runtime}`);
-  }
-  return createVue2Config(options);
+  throw new Error(`不支持的 runtime：${runtime}`);
 }
 
 module.exports = createWidgetWebpackConfig;

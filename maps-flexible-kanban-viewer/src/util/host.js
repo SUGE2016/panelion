@@ -276,6 +276,18 @@ export function installHost({ Vue, store, widget, bus, runtimeBase }) {
       const own = all && id ? all[id] : null;
       return own ? JSON.parse(JSON.stringify(own)) : null;
     },
+    refreshPage(id, value) {
+      const source = declared[id];
+      if (source?.emits?.change && source.pageId && !local.blocked(source)) {
+        bus.$emit(source.pageId + "_refresh", value);
+      }
+    },
+    setFullscreen(id, enabled) {
+      const source = declared[id];
+      if (source?.emits?.change && typeof enabled === "boolean" && !local.blocked(source)) {
+        bus.$emit(enabled ? "fullScreen" : "exitScreen");
+      }
+    },
     setValue(id, value) {
       if (id) values[id] = value;
       if (declared[id]) declared[id].value = value;

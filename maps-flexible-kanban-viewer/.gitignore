@@ -19,3 +19,4 @@ src/views/calling/calling.min.css
 src/views/calling/calling.css
 src/views/test/test.css
 src/views/test/test.min.css
+/public/widget-runtime/vue2.js*

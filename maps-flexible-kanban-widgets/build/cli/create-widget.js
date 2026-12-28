@@ -14,7 +14,7 @@ const { writeGlyphIcon } = require("./png-icon");
 
 const projectRoot = path.resolve(__dirname, "../..");
 const widgetsRoot = path.join(projectRoot, "packages/widgets");
-const RUNTIMES = ["vue2", "vue3", "react"];
+const RUNTIMES = ["vue3", "react"];
 
 function parseArgs(argv) {
   const result = { _: [] };
@@ -162,13 +162,13 @@ function main() {
   const name = args._[0];
   if (!name || args.help === true) {
     process.stdout.write(
-      "用法：npm run create -- <Name> [--runtime=vue2|vue3|react] [--kind=core]\n"
+      "用法：npm run create -- <Name> [--runtime=vue3|react] [--kind=core]\n"
     );
     process.exit(name ? 0 : 1);
   }
 
   assertName(name);
-  const runtime = typeof args.runtime === "string" ? args.runtime : "vue2";
+  const runtime = typeof args.runtime === "string" ? args.runtime : "vue3";
   const kind = typeof args.kind === "string" ? args.kind : "core";
   if (RUNTIMES.indexOf(runtime) < 0) {
     throw new Error(`runtime 仅支持 ${RUNTIMES.join(" / ")}`);

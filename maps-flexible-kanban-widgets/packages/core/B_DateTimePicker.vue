@@ -1,11 +1,11 @@
 <template>
   <div class="dateTimePicker" :style="`background-color:${config.background}`">
-    <el-button class="textButton" type="text" v-if="config.label">{{
+    <span class="textButton" v-if="config.label">{{
       config.label
-    }}</el-button>
+    }}</span>
     <div
       class="searchStyle"
-      :style="`width:${$widget.px2rem(config.width + 'px')}`"
+      :style="{ width: Number(config.width) / 192 + 'rem' }"
     >
       <el-date-picker
         style="width: 100%;"
@@ -13,10 +13,11 @@
         :type="config.type"
         :disabled="config.disabled"
         :clearable="config.clearable"
-        :size="config.size"
+        :size="controlSize(config.size)"
         :placeholder="config.placeholder"
         align="right"
-        value-format="timestamp"
+        value-format="x"
+        :value-on-clear="null"
         unlink-panels
         range-separator=""
         start-placeholder="选择开始时间"
@@ -29,8 +30,10 @@
 </template>
 
 <script>
+import { ElDatePicker } from "element-plus/es/components/date-picker/index.mjs";
+import "element-plus/es/components/date-picker/style/css.mjs";
 import setDateTimePicker from "./baseWidget/dateTimePicker/Modal/setDateTimePicker.vue";
-import { emitEvent, readProperties } from "./hostBridge";
+import { controlSize, emitEvent, readProperties } from "./hostBridge";
 export default {
   name: "B_DateTimePicker",
   data() {
@@ -67,7 +70,7 @@ export default {
       ], //需要主框架注册的监听的路由跳转事件事件
     };
   },
-  components: {},
+  components: { ElDatePicker },
   created() {
     // 获取权限
     // 根据保存的widget属性判断执行什么
@@ -115,6 +118,7 @@ export default {
   },
   props: ["id", "widgetstate", "pageId"],
   methods: {
+    controlSize,
     // 主框架点击编辑触发widget事件
     getEditComponents() {
       return this.attribute;
@@ -123,12 +127,15 @@ export default {
     changeSeach() {
       if (this.widgetstate) return;
       // 页内刷新（B_Table 等按 pageId_refresh 重新拉数）+ 标准 change 事件（绑了 handler 由宿主代提交）
-      this.$EventBus.$emit(this.pageId + "_refresh", this.value);
-      emitEvent(this.id, "change", this.value);
+      // Element Plus formats Unix milliseconds as strings. Keep numeric workflow inputs.
+      const value = Array.isArray(this.value)
+        ? this.value.map(Number)
+        : this.value == null || this.value === "" ? null : Number(this.value);
+      window.widgetHost?.refreshPage?.(this.id, value);
+      emitEvent(this.id, "change", value);
     },
   },
   watch: {},
-  beforeDestroy() {},
 };
 </script>
 
@@ -146,8 +153,7 @@ export default {
   .searchStyle {
     width: 250px;
   }
-  // .dateTimePicker :v-deep .el-input__inner {
-  .dateTimePicker ::v-deep .el-input__inner {
+  :deep(.el-input__inner) {
     border-radius: 0px;
   }
 }

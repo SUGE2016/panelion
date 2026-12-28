@@ -1,9 +1,16 @@
 import Vue from "vue";
+import LegacyVue from "../../legacy-runtime/node_modules/vue/dist/vue.runtime.esm.js";
 import { expect } from "chai";
 import AsyncComponent from "../../src/views/other/AsyncComponent.vue";
 import { ensureRuntime, loadWidget, evalWidgetPack, resolveWidgetExport, createCeHost } from "../../src/util/loadWidget";
 
 describe("widget loading contract", () => {
+  it("keeps the real Vue 3 shell distinct from the runtime-only Vue 2 bundle", () => {
+    expect(Vue.configureCompat).to.be.a("function");
+    expect(LegacyVue.version).to.match(/^2[.]/);
+    expect(LegacyVue.compile).to.equal(undefined);
+  });
+
   it("rejects an empty or malformed downloaded script", () => {
     expect(() => evalWidgetPack("")).to.throw();
     expect(() => evalWidgetPack("<html>upstream error</html>")).to.throw();
@@ -30,7 +37,7 @@ describe("widget replacement", () => {
   let installedVue;
   beforeEach(() => {
     installedVue = window.vue;
-    window.vue = Vue;
+    window.vue = LegacyVue;
   });
   afterEach(() => {
     window.vue = installedVue;

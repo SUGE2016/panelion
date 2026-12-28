@@ -141,7 +141,7 @@ export default {
       this.bindListen();
     },
   },
-  beforeDestroy() {
+  beforeUnmount() {
     if (this._offConfig) this._offConfig();
     this.unbindListen();
   },

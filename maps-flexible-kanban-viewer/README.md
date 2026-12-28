@@ -2,6 +2,12 @@
 
 模块来源、构建与运行方式见上级目录 README.md 和 SOURCE-MANIFEST.json。
 
+## 宿主与旧元件
+
+在此目录运行 `npm ci` 和 `npm run build`。宿主使用 Vue 3 的 `@vue/compat` 兼容模式，单文件组件由 `vue-loader` 17 和 `@vue/compiler-sfc` 3 编译。兼容模式保留原有路由、状态和组件接口。
+
+`legacy-runtime` 工作区与宿主共用锁文件。构建会生成 `widget-runtime/vue2.js`，部署时保留整个 `dist`。首次遇到 Vue 2 元件时才加载这个文件。已预编译的旧包继续使用原接口，运行时不编译字符串模板。通用元件源码的打包器独立维护。详见[兼容测试](lab/README.md)。
+
 ## 浏览器与元件加载
 
 JavaScript 和 CSS 共用 [Browserslist 配置](.browserslistrc)。构建采用支持 ES 模块的浏览器基线，旧版 IE 和早期安卓 WebView 不在目标范围内。工位部署时请用实际内核验证页面布局、输入和设备桥接。

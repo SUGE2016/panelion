@@ -1,7 +1,7 @@
 {
   "name": "Button",
   "tag": "kb-button",
-  "runtime": "vue2",
+  "runtime": "vue3",
   "kind": "core",
   "version": "v1.0.2",
   "description": "按钮，可配文字/颜色/字号/对齐，点击 emit click",

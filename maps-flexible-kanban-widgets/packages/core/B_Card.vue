@@ -1,10 +1,12 @@
 <template>
   <div class="table" :style="`background-color:${config.background}`">
     <el-card class="box-card" :shadow="config.shadow" v-loading="loading">
-      <div slot="header" class="clearfix" v-if="config.showHeader">
-        <span>{{ config.title }}</span>
-        <el-button @click="buttonClick" type="text">{{ config.buttonLabel }}</el-button>
-      </div>
+      <template v-if="config.showHeader" #header>
+        <div class="clearfix">
+          <span>{{ config.title }}</span>
+          <el-button @click="buttonClick" link type="primary">{{ config.buttonLabel }}</el-button>
+        </div>
+      </template>
       <div class="cardBody">
         <div v-for="item in config.options" :key="item.id" class="itemStyle"
           :style="{ width: item.width, height: item.height }">
@@ -33,8 +35,14 @@
 </template>
 
 <script>
+import { ElCard } from "element-plus/es/components/card/index.mjs";
+import "element-plus/es/components/card/style/css.mjs";
+import { ElButton } from "element-plus/es/components/button/index.mjs";
+import "element-plus/es/components/button/style/css.mjs";
+import { vLoading } from "element-plus/es/components/loading/index.mjs";
+import "element-plus/es/components/loading/style/css.mjs";
 import setCard from "./baseWidget/card/Modal/setCard.vue";
-import { emitEvent, listenResults, readProperties } from "./hostBridge";
+import { emitEvent, listenResults, listenRefresh, readProperties } from "./hostBridge";
 export default {
   name: "B_Card",
   data() {
@@ -71,9 +79,12 @@ export default {
         },
       ], //需要主框架注册的监听的路由跳转事件事件
       unbindResults: null,
+      unbindRefresh: null,
+      loadingTimer: null,
     };
   },
-  components: {},
+  components: { ElCard, ElButton },
+  directives: { loading: vLoading },
   created() {
     // 获取权限
     // 根据保存的widget属性判断执行什么
@@ -91,7 +102,8 @@ export default {
           background: null,//卡片背景颜色
           options: null,//卡片背景颜色
         };
-      this.config.options = this.config.options ? JSON.parse(this.config.options) : [];
+      const options = this.config.options;
+      this.config.options = typeof options === "string" && options ? JSON.parse(options) : options || [];
       this.widgetInit();
     }
   },
@@ -104,7 +116,7 @@ export default {
     });
     // 结果只从宿主来：init / data 结果 + 属性面板配的 listen；refresh 由宿主按 widgetId 推
     this.unbindResults = listenResults(this.id, ["init", "data", this.listen], (name, payload) => this.onResult(payload));
-    this.$EventBus.$on(this.id + "_refresh", this.refresh);
+    this.unbindRefresh = listenRefresh([this.id], this.refresh);
   },
   computed: {
   },
@@ -120,7 +132,8 @@ export default {
       this.loading = true;
       emitEvent(this.id, "init");
       // 没有 handler 回结果时不能一直转圈
-      setTimeout(() => { this.loading = false; }, 3000);
+      clearTimeout(this.loadingTimer);
+      this.loadingTimer = setTimeout(() => { this.loading = false; }, 3000);
     },
     // 点击卡片按钮
     buttonClick() {
@@ -149,9 +162,10 @@ export default {
     },
   },
   watch: {},
-  beforeDestroy() {
+  beforeUnmount() {
     if (this.unbindResults) this.unbindResults();
-    this.$EventBus.$off(this.id + "_refresh", this.refresh);
+    if (this.unbindRefresh) this.unbindRefresh();
+    clearTimeout(this.loadingTimer);
   },
 };
 </script>
@@ -174,7 +188,7 @@ export default {
       align-items: center;
     }
 
-    ::v-deep .el-card__body {
+    :deep(.el-card__body) {
       width: 100% !important;
       height: calc(100% - 80px) !important;
     }

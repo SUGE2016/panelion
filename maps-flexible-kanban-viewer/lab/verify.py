@@ -76,12 +76,11 @@ def publish(demo, token):
         body={**app, "homeUrl": layout["id"], "isRelease": True},
     )
     print("PASS published", len(tags), "original scripts; SHA-256 verified")
-    return layout["id"], tags, pages
+    return layout["id"], tags, pages, {row["runtime"] for row in rows}
 
 
 def main():
     native = "--native" in sys.argv
-    downloads = 0 if native else 1
     with ServiceFixture(
         {"KANBAN_SHELL_EMBED_ORIGINS": "https://reports.example"}
     ) as service:
@@ -93,11 +92,12 @@ def main():
         demo.BASE = service.base
         token = service.login()["access_token"]
         published = demo.create(token)
-        page_id, tags, pages = publish(demo, token)
+        page_id, tags, pages, runtimes = publish(demo, token)
+        downloads = 0 if native else 1  # The existing demo dashboard uses Vue 2.
         dist = Path(
             os.environ.get(
                 "KANBAN_VIEWER_DIST",
-                Path(__file__).parent / "out" / ("native" if native else "compat"),
+                Path(__file__).parent.parent / "dist",
             )
         )
         if not (dist / "index.html").is_file():
@@ -179,6 +179,17 @@ def main():
                 )
                 assert not messages, messages
                 base = page.url.split("#")[0]
+                if runtimes == {"vue3"} and not native:
+                    page.goto(base + "#/app/" + page_id)
+                    page.wait_for_function(
+                        "Array.from(document.querySelectorAll('.widget-ce-slot > *')).filter(el=>el._instance).length===11"
+                    )
+                    assert not runtime and page.evaluate("!widgetHost.Vue")
+                    page.goto(base + "#/apps")
+                    expect(card).to_be_visible()
+                    print(
+                        "PASS 11 modern widgets without Vue 2 before opening legacy dashboard"
+                    )
                 link = base + "#/app/" + published["page_id"]
                 dashboard = page.locator("hqit-demo-dashboard")
                 page.goto(link)
@@ -226,7 +237,7 @@ def main():
                 assert len(runtime) == downloads, runtime
                 page.goto(base + "#/app/" + page_id)
                 page.wait_for_function(
-                    """tags=>tags.every(tag=>Array.from(document.querySelectorAll(".widget-ce-slot > *")).some(el=>el.localName.startsWith(tag) && el._vm && el.firstElementChild))""",
+                    """tags=>tags.every(tag=>Array.from(document.querySelectorAll(".widget-ce-slot > *")).some(el=>el.localName.startsWith(tag) && (el._vm || el._instance) && el.firstElementChild))""",
                     arg=tags,
                     timeout=12000,
                 )
@@ -246,14 +257,16 @@ def main():
                 )
                 page.goto(base + "#/apps")
                 expect(card).to_be_visible()
-                page.wait_for_function("oldNodes.every(el=>!el.isConnected && !el._vm)")
+                page.wait_for_function(
+                    "oldNodes.every(el=>!el.isConnected && !el._vm && !el._instance)"
+                )
                 page.goto(base + "#/app/" + page_id)
                 page.wait_for_function(
-                    "Array.from(document.querySelectorAll('.widget-ce-slot > *')).filter(el=>el._vm).length===11"
+                    "Array.from(document.querySelectorAll('.widget-ce-slot > *')).filter(el=>el._vm || el._instance).length===11"
                 )
                 assert len(runtime) == downloads
                 print(
-                    f"PASS 11 legacy widgets and Element UI controls, {downloads} Vue 2 requests, teardown and remount"
+                    f"PASS 11 {sorted(runtimes)} widgets and controls, {downloads} Vue 2 requests, teardown and remount"
                 )
                 expect(page.locator(".el-message")).to_have_count(0, timeout=7000)
                 assert not errors, errors[:3]

@@ -76,7 +76,7 @@ export default {
       this.bindListen();
     },
   },
-  beforeDestroy() {
+  beforeUnmount() {
     if (this._offConfig) this._offConfig();
     this.unbindListen();
   },
@@ -106,7 +106,7 @@ export default {
     onError() {
       const src = this.currentSrc;
       if (!src) return;
-      this.$set(this.failed, src, true);
+      this.failed[src] = true;
     },
   },
 };

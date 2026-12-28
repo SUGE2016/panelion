@@ -1,7 +1,7 @@
 {
   "name": "TextInput",
   "tag": "kb-text-input",
-  "runtime": "vue2",
+  "runtime": "vue3",
   "kind": "core",
   "version": "v1.2.0",
   "description": "文本输入，按扫码头结束键提交。空闲时收扫码，不抢其它输入框。",

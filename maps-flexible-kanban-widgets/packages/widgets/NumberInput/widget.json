@@ -1,7 +1,7 @@
 {
   "name": "NumberInput",
   "tag": "kb-number-input",
-  "runtime": "vue2",
+  "runtime": "vue3",
   "kind": "core",
   "version": "v1.0.0",
   "description": "亮度滑条，松手发出 change",

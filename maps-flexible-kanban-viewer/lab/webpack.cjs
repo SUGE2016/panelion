@@ -2,15 +2,18 @@ const webpack = require('webpack');
 const path = require('path');
 const fs = require('fs');
 const root = path.resolve(__dirname, '..');
-const out = path.join(root, 'lab/out');
+const runtimeOnly = process.argv.includes('--runtime');
+const out = path.join(root, runtimeOnly ? 'public/widget-runtime' : 'lab/out');
+const legacy = path.join(root, 'legacy-runtime/node_modules');
 process.chdir(root);
 webpack(
   {
     mode: 'production',
-    entry: { host: './lab/host.js', vue2: './lab/vue2.js', lean: './lab/lean.js' },
+    entry: runtimeOnly ? { vue2: './lab/lean.js' } : { host: './lab/host.js', vue2: './lab/vue2.js', lean: './lab/lean.js' },
     output: { path: out, filename: '[name].js', publicPath: '/widget-runtime/' },
     resolve: {
-      alias: { '@': path.join(root, 'src'), vue$: require.resolve('vue/dist/vue.esm.js') }
+      modules: ['node_modules', legacy],
+      alias: { '@': path.join(root, 'src'), vue$: path.join(legacy, 'vue/dist/vue.runtime.esm.js') }
     },
     module: {
       rules: [
@@ -27,6 +30,7 @@ webpack(
       process.exitCode = 1;
       return;
     }
+    if (runtimeOnly) return;
     const info = stats.toJson({
       all: false,
       chunks: true,
@@ -38,8 +42,8 @@ webpack(
     });
     for (const ch of info.chunks) {
       const mods = JSON.stringify(ch.modules);
-      process.stdout.write(`${ch.files.join(', ')} includes Vue 2: ${mods.includes('/vue/dist/vue.esm.js')}\n`);
-      if (ch.names.includes('host') && mods.includes('/vue/dist/vue.esm.js')) process.exitCode = 1;
+      process.stdout.write(`${ch.files.join(', ')} includes Vue 2: ${mods.includes('/vue/dist/vue.runtime.esm.js')}\n`);
+      if (ch.names.includes('host') && mods.includes('/vue/dist/vue.runtime.esm.js')) process.exitCode = 1;
     }
     fs.writeFileSync(path.join(out, 'chunks.json'), JSON.stringify(info));
   }

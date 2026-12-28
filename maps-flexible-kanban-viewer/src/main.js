@@ -29,7 +29,8 @@ if (isVue2Runtime(Vue)) window.vue = Vue;
 window.screenfull = screenfull;
 /* 将widget相关依赖注册到window上去 */
 
-import { Message } from "element-ui";
+import Message from "element-plus/es/components/message/index.mjs";
+import "element-plus/theme-chalk/el-message.css";
 Vue.prototype.$message = Message;
 Vue.prototype.$Message = Message;
 

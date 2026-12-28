@@ -1,5 +1,6 @@
 import { expect } from "chai";
 import Vue from "vue";
+import LegacyVue from "../../legacy-runtime/node_modules/vue/dist/vue.runtime.esm.js";
 import AsyncComponent from "../../src/views/other/AsyncComponent.vue";
 import { loadWidget } from "../../src/util/loadWidget";
 import { installHost, registerWidget, unregisterWidget } from "../../src/util/host";
@@ -28,7 +29,29 @@ describe("declarative local widget inputs", () => {
     window.widgetHost = previous;
   });
 
+  it("limits refresh and fullscreen requests to registered change sources", () => {
+    const calls = [];
+    ["page_refresh", "other_refresh", "fullScreen", "exitScreen"].forEach((key) => {
+      host.on(key, (value) => calls.push([key, value]));
+    });
+    host.refreshPage("source", [10, 20]);
+    host.setFullscreen("source", true);
+    host.setFullscreen("source", false);
+    host.setFullscreen("source", "false");
+    unregisterWidget("source");
+    for (const id of ["source", "target", "missing"]) {
+      host.refreshPage(id, [30, 40]);
+      host.setFullscreen(id, true);
+    }
+    expect(calls).to.deep.equal([
+      ["page_refresh", [10, 20]], ["fullScreen", undefined], ["exitScreen", undefined],
+    ]);
+    expect(requests).to.have.length(0);
+  });
+
   it("preserves local inputs across script loads and isolates reused component IDs", async () => {
+    const installed = window.vue;
+    window.vue = LegacyVue;
     const request = async () => ({
       code: 0,
       result: JSON.stringify({ format: "custom-element", runtime: "vue2", tag: "local-probe" }),
@@ -75,6 +98,7 @@ describe("declarative local widget inputs", () => {
       parent.$destroy();
       expect(host.listeners("still-active")).to.deep.equal(["target"]);
     } finally {
+      window.vue = installed;
       parent.$destroy();
     }
   });

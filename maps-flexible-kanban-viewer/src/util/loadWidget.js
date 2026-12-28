@@ -155,8 +155,11 @@ export function createCeHost(tag, widgetExport) {
       this.pushProps();
       this.$el.appendChild(this._ce);
     },
+    // The Vue 3 compatibility layer exposes $listeners as a non-reactive snapshot.
+    updated() {
+      this.pushProps();
+    },
     watch: {
-      $listeners: "pushProps",
       $attrs: {
         deep: true,
         handler() {

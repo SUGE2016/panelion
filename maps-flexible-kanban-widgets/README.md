@@ -4,7 +4,7 @@
 
 ## 在同一看板使用不同框架
 
-Viewer 按每个元件的 `runtime` 加载运行时。现有 Vue 2 元件复用宿主提供的 Vue，Vue 3 和 React 按需加载。同一个页面可以同时放置三种元件。
+Viewer 按每个元件的 `runtime` 加载运行时。已发布的元件可以直接加载，无需重新打包。同一个页面可以同时放置三种元件。
 
 从本目录执行下列命令创建独立元件，二选一即可。
 
@@ -13,11 +13,20 @@ npm run create -- Reading --runtime=vue3
 npm run create -- Gauge --runtime=react
 ```
 
-首次构建前执行 `npm run pack:install`，然后执行 `npm run build -- --include=Reading`，将名称替换为实际工程名。未指定运行时时，脚手架沿用 Vue 2。构建会生成元件包并同步相应的运行时文件，部署前请核对变更。
+打包器支持 Vue 3 和 React 源码，脚手架默认使用 Vue 3。以 Reading 为例，省略 `--include` 可构建全部通用元件。
+
+```sh
+npm ci --prefix build/pack --legacy-peer-deps
+npm run build -- --include=Reading
+```
+
+构建会同步 Vue 3 和 React 运行时。已发布的 Vue 2 元件继续由 Viewer 按需加载。如需修改旧版 Vue 2 源码，请使用原打包器，或先迁移组件和生命周期钩子，再更新 `widget.json`。新版打包器发现 `runtime: vue2` 时会在清理输出目录前中止。
+
+卡片、表格、日期选择器和开关按组件引入 Element Plus。日期选择器通过 `widgetHost.refreshPage(id, value)` 通知同页表格刷新，日期值使用毫秒时间戳。全屏开关通过 `widgetHost.setFullscreen(id, enabled)` 请求 Viewer 切换全屏。部署这些新包前，请升级到支持上述接口的 Viewer。
 
 ### 属性、事件和卸载
 
-打包器把元件封装为 Custom Element。Viewer 在挂载前写入 `widgetProps` 和 `widgetListeners`。属性或监听改变时，Viewer 调用元件的 `refreshWidget()`，保留原实例。老版 Vue 2 包继续使用原刷新方式。已发布的 Vue 3 和 React 包需要重新打包才能使用新增的刷新接口。
+打包器把元件封装为 Custom Element。Viewer 在挂载前写入 `widgetProps` 和 `widgetListeners`。属性或监听改变时，Viewer 调用元件的 `refreshWidget()`，保留原实例。老版 Vue 2 包继续使用原刷新方式。
 
 | 框架 | 向宿主监听器提交 commit 事件 | 清理订阅和定时器 |
 | --- | --- | --- |
@@ -29,4 +38,6 @@ npm run create -- Gauge --runtime=react
 
 ### 验证
 
-安装 Viewer、元件打包工具、Playwright 和 Chromium 后，在仓库根目录运行 `python scripts/test_widget_runtimes.py`。测试在临时目录创建并打包三个样例，使用 Viewer 加载器在同一页面检查更新、移除与恢复监听、卸载和重新挂载。
+安装 Viewer、元件打包工具、Playwright 和 Chromium 后，在仓库根目录运行 `python scripts/test_widget_runtimes.py`。测试在临时目录构建 Vue 3 和 React 样例，载入 Vue 2 兼容样例，使用 Viewer 加载器在同一页面检查更新、移除与恢复监听、卸载和重新挂载。
+
+在 Viewer 目录执行 `node lab/webpack.cjs` 后，运行 `python lab/test.py "$WIDGET_ARCHIVE" lean ../maps-flexible-kanban-widgets/dist/import`，可在同一页验证新旧两套通用元件。两个目录均需包含 11 个元件和对应的 `manifest.json`。

@@ -1,7 +1,7 @@
 {
   "name": "Select",
   "tag": "kb-select",
-  "runtime": "vue2",
+  "runtime": "vue3",
   "kind": "core",
   "version": "v1.0.0",
   "description": "下拉选择。候选来自属性 options 或 listen 结果；变化 emit change。",
