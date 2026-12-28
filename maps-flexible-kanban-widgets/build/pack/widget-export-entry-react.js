@@ -1,3 +1,4 @@
+const widgetProps = require("./widget-props");
 const React = require("react");
 const { createRoot } = require("react-dom/client");
 const loaded = require("__WIDGET_COMPONENT__");
@@ -17,7 +18,10 @@ function defineWidget(tag) {
         root.style.cssText = "width:100%;height:100%;";
         this.appendChild(root);
         this._root = createRoot(root);
-        this._root.render(React.createElement(component, this.widgetProps || {}));
+        this.refreshWidget();
+      }
+      refreshWidget() {
+        if (this._root) this._root.render(React.createElement(component, widgetProps(this)));
       }
       disconnectedCallback() {
         if (this._root) this._root.unmount();

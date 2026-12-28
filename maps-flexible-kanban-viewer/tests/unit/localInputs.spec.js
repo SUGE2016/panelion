@@ -1,5 +1,7 @@
 import { expect } from "chai";
 import Vue from "vue";
+import AsyncComponent from "../../src/views/other/AsyncComponent.vue";
+import { loadWidget } from "../../src/util/loadWidget";
 import { installHost, registerWidget, unregisterWidget } from "../../src/util/host";
 
 describe("declarative local widget inputs", () => {
@@ -24,6 +26,57 @@ describe("declarative local widget inputs", () => {
   afterEach(() => {
     ["source", "target", "other"].forEach(unregisterWidget);
     window.widgetHost = previous;
+  });
+
+  it("preserves local inputs across script loads and isolates reused component IDs", async () => {
+    const request = async () => ({
+      code: 0,
+      result: JSON.stringify({ format: "custom-element", runtime: "vue2", tag: "local-probe" }),
+    });
+    const Probe = Vue.extend({
+      ...AsyncComponent,
+      beforeCreate() { this.$api = { getImgBase: request }; },
+    });
+    const parent = new Vue({
+      data: { pageId: "page", revision: 1 },
+      render(h) {
+        return h(Probe, {
+          attrs: { id: "target", pageId: this.pageId },
+          props: { url: "/local-probe", revision: this.revision, localInputs: [rule], listens: ["in"] },
+        });
+      },
+    }).$mount();
+    const values = [];
+    const receive = ({ value }) => values.push(value);
+    try {
+      await loadWidget("/local-probe?v=1", request);
+      await Vue.nextTick();
+      host.on(port, receive);
+      host.emit(event, "initial");
+      expect(values).to.deep.equal(["initial"]);
+      host.off(port, receive);
+      parent.revision++;
+      await Vue.nextTick();
+      await loadWidget("/local-probe?v=2", request);
+      await Vue.nextTick();
+      await Vue.nextTick();
+      host.on(port, receive);
+      host.emit(event, "reloaded");
+      expect(values).to.deep.equal(["initial", "initial", "reloaded"]);
+      host.off(port, receive);
+      parent.pageId = "another";
+      await Vue.nextTick();
+      host.on(port, receive);
+      host.emit(event, "wrong page");
+      expect(values).to.have.length(3);
+      host.off(port, receive);
+      mount();
+      host.listen("target", ["still-active"]);
+      parent.$destroy();
+      expect(host.listeners("still-active")).to.deep.equal(["target"]);
+    } finally {
+      parent.$destroy();
+    }
   });
 
   it("copies committed values, isolates consumers and prevents echoed events", () => {

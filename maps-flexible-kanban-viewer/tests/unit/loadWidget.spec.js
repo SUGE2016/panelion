@@ -73,6 +73,7 @@ describe("widget replacement", () => {
       $api: { getImgBase: (url) => url === "old" ? old : url === "bad" ? null : pack("demo-current") },
       $nextTick() { events.push("destroy"); },
     };
+    AsyncComponent.watch.registrationKey.handler.call(vm);
     const change = AsyncComponent.watch.source.handler.bind(vm);
     try {
       expect(AsyncComponent.computed.source.call({ url: "x?id=1", revision: "2" })).to.equal("x?id=1&v=2");

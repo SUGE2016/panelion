@@ -1,3 +1,4 @@
+const widgetProps = require("./widget-props");
 const { createApp, h } = require("vue");
 const loaded = require("__WIDGET_COMPONENT__");
 const component = loaded && loaded.default ? loaded.default : loaded;
@@ -18,19 +19,18 @@ function defineWidget(tag) {
         this.appendChild(root);
         this._app = createApp({
           render: function render() {
-            const on = el.widgetListeners || {};
-            const props = Object.assign({}, el.widgetProps || {});
-            Object.keys(on).forEach(function (name) {
-              props["on" + name.charAt(0).toUpperCase() + name.slice(1)] = on[name];
-            });
-            return h(component, props);
+            return h(component, widgetProps(el));
           },
         });
-        this._app.mount(root);
+        this._instance = this._app.mount(root);
+      }
+      refreshWidget() {
+        if (this._instance) this._instance.$forceUpdate();
       }
       disconnectedCallback() {
         if (this._app) this._app.unmount();
         this._app = null;
+        this._instance = null;
         while (this.firstChild) this.removeChild(this.firstChild);
       }
     }

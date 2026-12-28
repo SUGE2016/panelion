@@ -128,6 +128,21 @@ def main():
     )
     run([sys.executable, "scripts/test_node_red_plugin.py"])
     run([sys.executable, "scripts/test_vendor_runtime.py"])
+    run(
+        [
+            "npm",
+            "ci",
+            "--legacy-peer-deps",
+            "--replace-registry-host=always",
+            "--ignore-scripts",
+            "--registry=" + registry,
+            "--no-audit",
+            "--no-fund",
+        ],
+        ROOT / "maps-flexible-kanban-widgets/build/pack",
+        env,
+    )
+    run([sys.executable, "scripts/test_widget_runtimes.py"], env=env)
     run([sys.executable, "scripts/test_demo_browser.py"])
     desktop = ROOT / "maps-flexible-kanban-desktop"
     run(
