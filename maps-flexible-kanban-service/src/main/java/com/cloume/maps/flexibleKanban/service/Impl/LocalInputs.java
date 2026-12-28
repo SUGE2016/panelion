@@ -121,6 +121,10 @@ final class LocalInputs {
         if (!(config.get("outputs") instanceof JSONObject outputs)
                 || outputs.isEmpty()
                 || outputs.size() > 64) throw invalidContract("outputs");
+        checkOutputs(outputs);
+    }
+
+    void checkOutputs(JSONObject outputs) {
         for (String key : outputs.keySet()) {
             var target = instances.get(outputs.get(key));
             if (target == null || !declares(target, "listens", key)) throw invalidContract(key);

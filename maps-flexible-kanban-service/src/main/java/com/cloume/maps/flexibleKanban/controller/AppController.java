@@ -144,6 +144,13 @@ public class AppController {
             //type为1代表客户端查询
             if (type == 1) {
                 Page<AppClient> appList = appService.findAppVolist(isRemoved, isRelease, name, page, size,appType);
+                appList = appList.map(app -> {
+                    if (app.getHomeUrl() == null || !access.hiddenPages(app.getId()).contains(app.getHomeUrl())) return app;
+                    AppClient visible = new AppClient();
+                    org.springframework.beans.BeanUtils.copyProperties(app, visible);
+                    visible.setHomeUrl(null);
+                    return visible;
+                });
                 for (AppClient appClient : appList) {
                     if (StringUtils.isNotEmpty(appClient.getStatsString())) {
                         appClient.setStats(JSON.parseObject(appClient.getStatsString()));
@@ -191,6 +198,7 @@ public class AppController {
                 value.put("handler", "client".equals(handler.getExec()) ? handler.getName() : route.getHandler()); value.put("enabled", route.getEnabled());
                 value.put("target", java.util.Map.of("appId",appId,"pageId",pageId,"widgetId",route.getWidgetId()));
                 com.alibaba.fastjson.JSONObject config = JSON.parseObject(route.getDataString());
+                if (config != null) config.remove("broadcastTargets");
                 value.put("data",config==null?new com.alibaba.fastjson.JSONObject():config);
                 value.put("scoped",config!=null && config.getJSONObject("outputs")!=null && !config.getJSONObject("outputs").isEmpty());
                 rows.add(value);

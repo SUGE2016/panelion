@@ -187,6 +187,21 @@ def run(mode, catalog_url=""):
         assert [row["id"] for row in call("/app/list", token=alice)] == [a]
         assert [row["id"] for row in call("/app/list", token=bob)] == [b]
         call("/pages/" + pa, token=alice)
+        limits = f"/api/v2/access/apps/{a}/pages/{pa}/limits"
+        limit = limits + "/alice"
+        call(limit, "PUT", [], alice, 403)
+        call(limit.replace(pa, pb), "PUT", [], status=403)
+        call(limit, "PUT", ["execute"], status=400)
+        call(limit, "PUT", ["manage"], status=400)
+        call(limit, "PUT", [])
+        assert call(limits)[0]["subject"] == "alice"
+        assert call("/pages?appId=" + a, token=alice) == []
+        call("/pages/" + pa, token=alice, status=403)
+        call("/panels?type=0&view=list&idType=page&id=" + pa, token=alice, status=403)
+        call(f"/app/event?appId={a}&pageId={pa}", token=alice, status=403)
+        call(limit, "DELETE")
+        assert call(limits) == []
+        call("/pages/" + pa, token=alice)
         call(handlers, token=alice, status=403)
         call(endpoint, token=alice, status=403)
         call("/pages/" + pb, token=alice, status=403)

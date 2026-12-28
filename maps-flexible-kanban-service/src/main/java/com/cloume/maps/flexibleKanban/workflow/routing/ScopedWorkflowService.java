@@ -142,7 +142,9 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
                                                 rs.getString("revision")),
                                         Instant.ofEpochMilli(rs.getLong("expires_at"))),
                         id);
-        if (rows.size() != 1 || !active(actor, rows.get(0))) AppAccess.deny();
+        if (rows.size() != 1
+                || !active(actor, rows.get(0))
+                || !allowed(actor, rows.get(0).page(), "read")) AppAccess.deny();
         return rows.get(0);
     }
 
@@ -167,9 +169,11 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
         if (denylist.isRevoked(actor.sessionId()) || users.findByUserName(actor.subject()) == null)
             return false;
         if (!"admin".equals(actor.subject())
-                && !access.allows(
-                        actor.subject(), target.appId(), AppAccess.Operation.valueOf(operation)))
-            return false;
+                && !access.allowsPage(
+                        actor.subject(),
+                        target.appId(),
+                        target.pageId(),
+                        AppAccess.Operation.valueOf(operation))) return false;
         try {
             if (!revision(target.appId()).equals(target.revision())) return false;
         } catch (ResponseStatusException unavailable) {
@@ -181,6 +185,94 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
                 || Boolean.TRUE.equals(page.getDisabled())
                 || !target.appId().equals(page.getAppId())) return false;
         return target.widgetId().equals("_page") || hasWidget(target.pageId(), target.widgetId());
+    }
+
+    private Set<String> audience(Target source, JSONObject config) {
+        return switch (WorkflowSchema.delivery(config)) {
+            case "page" -> Set.of(source.pageId());
+            case "broadcast" -> config.getJSONObject("broadcastTargets").keySet();
+            default -> Set.of();
+        };
+    }
+
+    private boolean maySend(Identity actor, Target source, JSONObject config) {
+        String mode = WorkflowSchema.delivery(config);
+        if ("reply".equals(mode)) return true;
+        if (!access.controlled()
+                || !access.allows(
+                        actor.subject(),
+                        source.appId(),
+                        "page".equals(mode)
+                                ? AppAccess.Operation.pageSend
+                                : AppAccess.Operation.broadcast)) return false;
+        if ("broadcast".equals(mode)) {
+            for (String page : audience(source, config)) {
+                if (page.equals(source.pageId())
+                        || !allowed(
+                                actor,
+                                new Target(source.appId(), page, "_page", source.revision()),
+                                "read")) return false;
+                for (Object widget :
+                        config.getJSONObject("broadcastTargets").getJSONObject(page).values())
+                    if (!hasWidget(page, (String) widget)) return false;
+            }
+        }
+        return true;
+    }
+
+    boolean openChannel(Subscription sub) {
+        if (!access.controlled()) return false;
+        for (var binding : bindings.findAllByAppId(sub.page().appId())) {
+            if (Boolean.TRUE.equals(binding.getIsRemoved())
+                    || Boolean.FALSE.equals(binding.getEnabled())) continue;
+            var config = JSON.parseObject(binding.getDataString());
+            String mode = WorkflowSchema.delivery(config);
+            if (("page".equals(mode) && sub.page().pageId().equals(binding.getFromPageId()))
+                    || ("broadcast".equals(mode)
+                            && config.getJSONObject("broadcastTargets")
+                                    .containsKey(sub.page().pageId()))) {
+                jdbc.update(
+                        "INSERT INTO workflow_channel(subscription_id,last_offset) VALUES(?,0)",
+                        sub.id());
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Shared readers receive only the published output. Never expose owner/session IDs,
+    // callback capabilities or a handle with which to control the sender's execution.
+    Map<String, Object> deliveries(Identity actor, String subscriptionId, long after) {
+        if (after < 0) throw error(HttpStatus.BAD_REQUEST, "Invalid offset");
+        var sub = subscription(actor, subscriptionId);
+        if (!access.controlled()) AppAccess.deny();
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (var row : store.inbox(sub.id(), after)) {
+            after = row.offset();
+            var context = row.context();
+            if (!context.source().appId().equals(sub.page().appId())
+                    || !context.source().revision().equals(sub.page().revision())
+                    || !active(context.identity(), context.subscription())
+                    || publishedBinding(context) == null) continue;
+            var binding = bindings.findById(context.bindingId()).orElse(null);
+            if (binding == null) continue;
+            var config = JSON.parseObject(binding.getDataString());
+            String page = sub.page().pageId();
+            if (!audience(context.source(), config).contains(page)) continue;
+            var outputs =
+                    "page".equals(WorkflowSchema.delivery(config))
+                            ? config.getJSONObject("outputs")
+                            : config.getJSONObject("broadcastTargets").getJSONObject(page);
+            var target =
+                    new Target(
+                            sub.page().appId(),
+                            page,
+                            outputs.getString(row.result().output()),
+                            sub.page().revision());
+            if (!allowed(actor, target, "read")) continue;
+            items.add(Map.of("offset", after, "target", target, "result", row.result()));
+        }
+        return Map.of("after", after, "items", items);
     }
 
     private boolean hasWidget(String pageId, String widgetId) {
@@ -239,6 +331,7 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
                 || !source.widgetId().equals(binding.getWidgetId())
                 || !bindingRevision.equals(source.revision() + ":" + binding.getId())) return null;
         JSONObject data = JSON.parseObject(binding.getDataString());
+        if (!maySend(actor, source, data)) return null;
         JSONObject outputs = data == null ? null : data.getJSONObject("outputs");
         if (outputs == null || outputs.isEmpty() || outputs.size() > 64) return null;
         Map<String, Target> targets = new HashMap<>();
@@ -331,7 +424,12 @@ public class ScopedWorkflowService implements PublishedReplyPolicy.Resources {
                         catalog.grant(scope, handler));
         router.checkStart(context);
         try {
-            store.enqueue(context, prepared.identity(), destination(handler, prepared), serialized);
+            store.enqueue(
+                    context,
+                    prepared.identity(),
+                    destination(handler, prepared),
+                    serialized,
+                    audience(source, config));
         } catch (ReplyRouter.Rejected conflict) {
             if (conflict.code() != ReplyRouter.Code.CONFLICT) throw conflict;
             previous = store.findRequest(requestId);

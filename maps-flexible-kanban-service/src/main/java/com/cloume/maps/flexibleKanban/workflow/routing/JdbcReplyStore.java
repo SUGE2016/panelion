@@ -49,6 +49,18 @@ public final class JdbcReplyStore implements Store {
                     "CREATE TABLE IF NOT EXISTS workflow_control (execution_id VARCHAR(128) PRIMARY"
                             + " KEY, destination VARCHAR(64) NOT NULL, claimed_at BIGINT NOT NULL,"
                             + " cancellation VARCHAR(32) NOT NULL)");
+            sql.executeUpdate(
+                    "CREATE TABLE IF NOT EXISTS workflow_channel (subscription_id VARCHAR(128)"
+                            + " PRIMARY KEY, last_offset BIGINT NOT NULL)");
+            sql.executeUpdate(
+                    "CREATE TABLE IF NOT EXISTS workflow_audience (execution_id VARCHAR(128) NOT"
+                            + " NULL, subscription_id VARCHAR(128) NOT NULL, PRIMARY"
+                            + " KEY(execution_id,subscription_id))");
+            sql.executeUpdate(
+                    "CREATE TABLE IF NOT EXISTS workflow_inbox (subscription_id VARCHAR(128) NOT"
+                        + " NULL, delivery_offset BIGINT NOT NULL, execution_id VARCHAR(128) NOT"
+                        + " NULL, sequence_number BIGINT NOT NULL, PRIMARY"
+                        + " KEY(subscription_id,delivery_offset))");
             String bodyType =
                     connection.getMetaData().getDatabaseProductName().equals("MySQL")
                             ? "MEDIUMTEXT"
@@ -67,6 +79,38 @@ public final class JdbcReplyStore implements Store {
         } catch (SQLException error) {
             throw failure(error);
         }
+    }
+
+    record Message(long offset, RequestContext context, Result result) {}
+
+    List<Message> inbox(String subscription, long after) {
+        return new JdbcTemplate(source)
+                .query(
+                        "SELECT i.delivery_offset,e.context_json,r.* FROM workflow_inbox i JOIN"
+                            + " workflow_reply_execution e ON e.execution_id=i.execution_id JOIN"
+                            + " workflow_control c ON c.execution_id=i.execution_id JOIN"
+                            + " workflow_reply_result r ON r.execution_id=i.execution_id AND"
+                            + " r.sequence_number=i.sequence_number WHERE i.subscription_id=? AND"
+                            + " i.delivery_offset>? AND e.revoked=0 AND c.cancellation='NONE' ORDER"
+                            + " BY i.delivery_offset LIMIT 50",
+                        (rs, n) -> {
+                            try {
+                                return new Message(
+                                        rs.getLong("delivery_offset"),
+                                        json.readValue(
+                                                rs.getString("context_json"), RequestContext.class),
+                                        new Result(
+                                                rs.getString("result_id"),
+                                                rs.getLong("sequence_number"),
+                                                Kind.valueOf(rs.getString("kind")),
+                                                rs.getString("output_name"),
+                                                rs.getString("body")));
+                            } catch (java.io.IOException e) {
+                                throw failure(e);
+                            }
+                        },
+                        subscription,
+                        after);
     }
 
     public RequestContext findRequest(String requestId) {
@@ -121,11 +165,36 @@ public final class JdbcReplyStore implements Store {
 
     /** Record the intent without storing a reusable callback secret. */
     void enqueue(RequestContext context, String engine, String destination, String payload) {
+        enqueue(context, engine, destination, payload, java.util.Set.of());
+    }
+
+    void enqueue(
+            RequestContext context,
+            String engine,
+            String destination,
+            String payload,
+            java.util.Set<String> pages) {
         atomic(
                 connection -> {
                     insert(connection, new Execution(context, "pending", engine));
                     var db = session(connection);
                     String id = context.executionId();
+                    // Resolve the audience exactly once, including for retried or recovered
+                    // dispatches.
+                    for (String page : pages) {
+                        db.update(
+                                "INSERT INTO workflow_audience(execution_id,subscription_id) SELECT"
+                                    + " ?,s.id FROM workflow_subscription s JOIN workflow_channel c"
+                                    + " ON c.subscription_id=s.id WHERE s.app_id=? AND s.page_id=?"
+                                    + " AND s.revision=? AND s.id<>? AND s.revoked=0 AND"
+                                    + " s.expires_at>?",
+                                id,
+                                context.source().appId(),
+                                page,
+                                context.source().revision(),
+                                context.subscription().id(),
+                                System.currentTimeMillis());
+                    }
                     db.update(
                             "INSERT INTO workflow_dispatch(execution_id,state) VALUES(?,'queued')",
                             id);
@@ -311,6 +380,28 @@ public final class JdbcReplyStore implements Store {
                 sql.setString(5, result.output());
                 sql.setString(6, result.json());
                 sql.executeUpdate();
+                // Lock in deterministic order. Offsets and results commit together; a slower
+                // concurrent callback cannot be skipped by an already advanced reader.
+                var db = session(connection);
+                for (String sub :
+                        db.queryForList(
+                                "SELECT subscription_id FROM workflow_audience WHERE execution_id=?"
+                                        + " ORDER BY subscription_id",
+                                String.class,
+                                id)) {
+                    db.update(
+                            "UPDATE workflow_channel SET last_offset=last_offset+1 WHERE"
+                                    + " subscription_id=?",
+                            sub);
+                    db.update(
+                            "INSERT INTO"
+                                + " workflow_inbox(subscription_id,delivery_offset,execution_id,sequence_number)"
+                                + " SELECT subscription_id,last_offset,?,? FROM workflow_channel"
+                                + " WHERE subscription_id=?",
+                            id,
+                            result.sequence(),
+                            sub);
+                }
             } catch (SQLException error) {
                 throw failure(error);
             }

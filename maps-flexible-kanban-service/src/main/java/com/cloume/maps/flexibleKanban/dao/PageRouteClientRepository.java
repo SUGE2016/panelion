@@ -16,6 +16,7 @@ import java.util.List;
  * @Date 2023/6/14 11:39
  */
 public interface PageRouteClientRepository extends JpaRepository<PageRouteClient, String>, JpaSpecificationExecutor<PageRouteClient> {
+    List<PageRouteClient> findAllByAppId(String appId);
     List<PageRouteClient> findAllByAppIdAndFromPageId(String appId, String id);
 
 

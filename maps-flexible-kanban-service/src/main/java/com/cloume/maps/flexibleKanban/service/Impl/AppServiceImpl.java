@@ -151,6 +151,7 @@ public class AppServiceImpl implements IAppService {
             Map<String, List<PageRoute>> routes = new HashMap<>();
             Map<String, List<PanelForPage>> panels = new HashMap<>();
             Map<String, List<PanelWidgetRelation>> instances = new HashMap<>();
+            Map<String, LocalInputs> portsByPage = new HashMap<>();
             for (MapsPage page : mapsPageList) {
                 List<PanelForPage> pagePanels = panelForPageRepository.findAllByPageId(page.getId());
                 panels.put(page.getId(), pagePanels);
@@ -163,6 +164,8 @@ public class AppServiceImpl implements IAppService {
                 var ports = new LocalInputs(id -> widgetRepository.findById(id).orElse(null));
                 try {
                     ports.validate(rows, scope);
+                    if (!Boolean.TRUE.equals(page.getIsRemoved()) && !Boolean.TRUE.equals(page.getDisabled()))
+                        portsByPage.put(page.getId(), ports);
                 } catch (IllegalArgumentException invalid) {
                     return RestResponse.bad(-400, invalid.getMessage());
                 }
@@ -180,6 +183,19 @@ public class AppServiceImpl implements IAppService {
                         }
                     }
                     com.cloume.maps.flexibleKanban.workflow.routing.WorkflowSchema.contract(config);
+                }
+            }
+            for (var entry : routes.entrySet()) {
+                for (var route : entry.getValue()) {
+                    if (Boolean.TRUE.equals(route.getIsRemoved()) || Boolean.FALSE.equals(route.getEnabled())) continue;
+                    var config = JSON.parseObject(route.getDataString());
+                    if (!"broadcast".equals(com.cloume.maps.flexibleKanban.workflow.routing.WorkflowSchema.delivery(config))) continue;
+                    var targets = config.getJSONObject("broadcastTargets");
+                    for (String id : targets.keySet()) {
+                        if (id.equals(entry.getKey()) || !portsByPage.containsKey(id))
+                            return RestResponse.bad(-400, "Invalid broadcast page");
+                        portsByPage.get(id).checkOutputs(targets.getJSONObject(id));
+                    }
                 }
             }
             app.setIsNewVersion(false);

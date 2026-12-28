@@ -100,6 +100,7 @@ public class AppAccessGate extends RequestBodyAdviceAdapter
     private String page(String id, AppAccess.Operation op) {
         String app = resources.page(id);
         app(app, op);
+        if (op == read && access.hiddenPages(app).contains(id)) AppAccess.deny();
         return app;
     }
 
@@ -175,7 +176,7 @@ public class AppAccessGate extends RequestBodyAdviceAdapter
                     {
                         String appId = id(req, "appId");
                         app(appId, read);
-                        same(appId, resources.page(id(req, "pageId")));
+                        same(appId, page(id(req, "pageId"), read));
                         return;
                     }
                 case "createdPageRoute":

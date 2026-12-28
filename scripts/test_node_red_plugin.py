@@ -744,6 +744,156 @@ def main():
                         flush=True,
                     )
 
+                    grants_url = "/api/access/apps/" + app["id"] + "/grants/alice"
+                    limits = f"/api/v2/access/apps/{app['id']}/pages/"
+                    source_limit = limits + page["id"] + "/limits/alice"
+                    contract["delivery"] = "page"
+                    sub = pin()
+                    assert execute(sub, "no-page-grant")[0] == 403
+                    call(grants_url, "PUT", ["read", "execute", "pageSend"])
+                    call(source_limit, "PUT", ["read"])
+                    assert execute(sub, "read-only")[0] == 403
+                    call(source_limit, "DELETE")
+                    for view in views:
+                        with view.expect_response(
+                            lambda r: "/deliveries?" in r.url and r.status == 200
+                        ):
+                            view.reload()
+                        expect(view.get_by_label("Result", exact=True)).to_have_text("Waiting")
+                    views[0].get_by_label("Quantity", exact=True).fill("11")
+                    views[0].get_by_role("button", name="Calculate", exact=True).click()
+                    for view in views:
+                        expect(view.get_by_label("Result", exact=True)).to_have_text(
+                            "22", timeout=15000
+                        )
+                    print(
+                        "PASS: explicit page grant, read-only override and live delivery to two Viewers",
+                        flush=True,
+                    )
+
+                    target_page = call(
+                        "/pages",
+                        "POST",
+                        {
+                            "appId": app["id"],
+                            "name": "Monitor",
+                            "disabled": False,
+                            "styles": {},
+                            "options": {},
+                            "navcomponent": {},
+                        },
+                    )["id"]
+                    slots = call("/panels?type=0&view=list&idType=page&id=" + target_page)
+                    slot = next(
+                        p for p in slots if p["parentCode"] is not None and "_back" not in p["code"]
+                    )
+                    output = call(
+                        "/widgets",
+                        "POST",
+                        {
+                            "widgetId": widget["id"],
+                            "panelId": slot["id"],
+                            "widgetName": "Probe_1",
+                            "index": 0,
+                            "data": {},
+                        },
+                    )["id"]
+                    contract.update(
+                        delivery="broadcast", broadcastTargets={target_page: {"calculated": output}}
+                    )
+                    contract["broadcastTargets"][target_page]["calculated"] = placed["id"]
+                    bind(handler_id, placed["id"], binding["id"], contract["workflowRevision"])
+                    draft = call(workflow + "/drafts?app-id=" + app["id"])
+                    assert (
+                        service.call(
+                            workflow + "/validations",
+                            "POST",
+                            {"appId": app["id"], "expectedRevision": draft["revision"]},
+                            admin,
+                        )[0]
+                        == 422
+                    )
+                    contract["broadcastTargets"][target_page]["calculated"] = output
+                    sub = pin()
+                    assert execute(sub, "no-broadcast")[0] == 403
+                    call(grants_url, "PUT", ["read", "execute", "broadcast"])
+
+                    def listen(target, token=designer):
+                        status, reader = service.call(
+                            workflow + "/subscriptions",
+                            "POST",
+                            {"appId": app["id"], "pageId": target, "receiveShared": True},
+                            token,
+                        )
+                        assert status == 200
+                        return reader
+
+                    def inbox(reader, after=0, token=designer):
+                        return service.call(
+                            workflow
+                            + "/subscriptions/"
+                            + reader["id"]
+                            + "/deliveries?after="
+                            + str(after),
+                            token=token,
+                        )
+
+                    monitor = listen(target_page)
+                    unrelated = listen(page["id"])
+                    assert monitor["receiveShared"] and not unrelated["receiveShared"]
+                    status, receipt = execute(sub, "broadcast")
+                    assert status == 202, (status, receipt)
+                    result(sub, receipt, 14)
+                    assert execute(sub, "broadcast")[1]["executionId"] == receipt["executionId"]
+                    assert inbox(monitor, token=alice)[0] == 403
+                    assert not inbox(unrelated)[1]["items"]
+                    assert not inbox(listen(target_page))[1]["items"]
+                    status, batch = inbox(monitor)
+                    assert status == 200 and len(batch["items"]) == 1, batch
+                    item = batch["items"][0]
+                    assert set(item) == {"offset", "target", "result"}
+                    assert item["target"]["widgetId"] == output
+                    assert json.loads(item["result"]["json"])["value"] == 14
+                    assert not inbox(monitor, batch["after"])[1]["items"]
+                    for view in views:
+                        view.context.close()
+                    service.restart()
+                    assert inbox(monitor)[1] == batch
+                    call(grants_url, "PUT", ["read", "execute"])
+                    assert not inbox(monitor)[1]["items"]
+                    call(grants_url, "PUT", ["read", "execute", "broadcast"])
+                    dest_limit = limits + target_page + "/limits/designer"
+                    call(dest_limit, "PUT", [])
+                    assert inbox(monitor)[0] == 403
+                    assert all(
+                        p["id"] != target_page
+                        for p in service.call(
+                            "/pages?appId=" + app["id"] + "&type=1", token=designer
+                        )[1]["result"]
+                    )
+                    assert (
+                        service.call(
+                            workflow + "/targets?appId=" + app["id"] + "&pageId=" + target_page,
+                            token=designer,
+                        )[0]
+                        == 404
+                    )
+                    assert (
+                        service.call(
+                            workflow + "/drafts?app-id=" + app["id"] + "&page-id=" + target_page,
+                            token=designer,
+                        )[0]
+                        == 404
+                    )
+                    call(dest_limit, "DELETE")
+                    assert inbox(monitor)[0] == 403
+                    del contract["broadcastTargets"], contract["delivery"]
+                    call(grants_url, "PUT", ["read", "execute"])
+                    print(
+                        "PASS: published broadcast targets, recipient snapshot, cursor replay and revocation",
+                        flush=True,
+                    )
+
                     # Two UUID entries share the tab and the reply node, but not grants or code.
                     triple = "11111111-1111-4111-8111-111111111111"
                     plus_one = "22222222-2222-4222-8222-222222222222"
