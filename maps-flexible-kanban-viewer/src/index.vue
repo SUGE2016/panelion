@@ -210,10 +210,10 @@
       <div class="drawer-stack">
         <el-form class="drawer-form" label-position="top" :hide-required-asterisk="true" :model="selectAppInfo">
           <el-form-item label="请选择 App">
-            <el-select v-model="selectAppInfo.id" style="width: 100%;" placeholder="请选择 App" clearable>
-              <el-option v-for="item in selectAppList" :key="item.id" :label="item.name" :value="item.id">
-              </el-option>
-            </el-select>
+            <select v-model="selectAppInfo.id" class="el-input__inner" aria-label="请选择 App">
+              <option value="">请选择 App</option>
+              <option v-for="item in selectAppList" :key="item.id" :value="item.id">{{ item.name }}</option>
+            </select>
           </el-form-item>
         </el-form>
         <div class="drawer-foot">
@@ -231,7 +231,7 @@
 </template>
 
 <script>
-import "./util/widgetLibraries";
+import "./util/element";
 import { reportWarning } from "@/util/diagnostics";
 import { mapMutations } from "vuex";
 import PdaMessageDrawer from "./components/PdaMessageDrawer";

@@ -2,7 +2,7 @@
   <div class="layout_drawer">
     <el-drawer
       :before-close="cancelForm"
-      :visible.sync="showselectpage"
+      :visible="showselectpage"
       :direction="direction"
       size="20%"
       custom-class="demo-drawer"

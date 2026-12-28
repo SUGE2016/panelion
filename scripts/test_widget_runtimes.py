@@ -43,8 +43,8 @@ def build(root):
     (project / "widget-build.config.js").write_text(
         'module.exports={sources:[{type:"projects",dir:"packages/widgets"}]};'
     )
-    for runtime in RUNTIMES:
-        name = "Probe" + runtime.capitalize()
+    probes = [("Probe" + runtime.capitalize(), runtime) for runtime in RUNTIMES]
+    for name, runtime in [*probes, ("ProbeLibraries", "vue2")]:
         subprocess.run(
             ["node", "build/cli/create-widget.js", name, "--runtime=" + runtime],
             cwd=project,
@@ -52,16 +52,27 @@ def build(root):
         )
         base = project / "packages/widgets" / name
         meta = json.loads((base / "widget.json").read_text())
+        if name == "ProbeLibraries":
+            meta["libraries"] = ["echarts", "x6"]
+            (base / "widget.json").write_text(json.dumps(meta))
         hook = "beforeDestroy" if runtime == "vue2" else "beforeUnmount"
         source = REACT if runtime == "react" else VUE.replace("CLEANUP", hook)
         (base / meta["entry"]).write_text(source)
     subprocess.run(["node", "build/pack/build-widgets.js"], cwd=project, check=True)
-    return project / "dist/import"
+    dist = project / "dist/import"
+    widgets = json.loads((dist / "manifest.json").read_text())["widgets"]
+    probe = next(w for w in widgets if w["file"] == "ProbeLibraries.js")
+    assert probe["libraries"] == ["echarts", "x6"]
+    assert '"libraries":["echarts","x6"]' in (dist / probe["file"]).read_text()
+    assert all("libraries" not in w for w in widgets if w != probe)
+    return dist
 
 
 def exercise(page, dist):
     assets = {
         "/loader.js": VIEWER / "src/util/loadWidget.js",
+        "/widgetLegacyApi.js": VIEWER / "src/util/widgetLegacyApi.js",
+        "/widgetLibraries.js": VIEWER / "src/util/widgetLibraries.js",
         "/vue2.js": VIEWER / "node_modules/vue/dist/vue.min.js",
         **{
             f"/widget-runtime/{name}.js": VIEWER / f"public/widget-runtime/{name}.js"

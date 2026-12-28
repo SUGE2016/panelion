@@ -14,11 +14,6 @@ function toastApiMessage(text) {
     const prev = window.__kanbanFileErr || { key: "", at: 0 };
     if (text === prev.key && now - prev.at < 8000) return;
     window.__kanbanFileErr = { key: text, at: now };
-    const iviewMsg = Vue.prototype.$Message;
-    if (iviewMsg && iviewMsg.error) {
-        iviewMsg.error({ content: text, duration: 8 });
-        return;
-    }
     if (Vue.prototype.$message) {
         Vue.prototype.$message({ message: text, type: "error", duration: 8000 });
     }
@@ -57,7 +52,6 @@ service.interceptors.response.use(
     response => {
         if ((response.config && response.config.responseType === "blob") ||
             (response.request && response.request.responseType === "blob")) {
-            v.$Spin.hide();
             return readBlobResponse(response);
 
         } else {
@@ -66,17 +60,7 @@ service.interceptors.response.use(
                 return response.data;
             } else {
                 if (window.innerWidth > 768) {
-                    v.$Modal.warning({
-                        title: "提示",
-                        content: response.data.message,
-                    })
-                    if (response.config.url !== '/auth/oauth/challenge') {
-                        v.$Modal.warning({
-                            title: "提示",
-                            content: response.data.message,
-                        })
-
-                    }
+                    v.$message.warning(response.data.message);
                 }
                 return response.data;
             }

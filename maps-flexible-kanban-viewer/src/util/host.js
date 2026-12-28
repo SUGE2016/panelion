@@ -1,3 +1,4 @@
+import { isVue2Runtime } from "./widgetLegacyApi";
 import { reportWarning } from "@/util/diagnostics";
 /**
  * 框架无关宿主。元件只走 window.widgetHost，不碰 Vue.prototype。
@@ -14,11 +15,6 @@ function busKey(event) {
 
 function toast(Vue, text) {
   if (!text) return;
-  const iviewMsg = Vue && Vue.prototype && Vue.prototype.$Message;
-  if (iviewMsg && iviewMsg.error) {
-    iviewMsg.error({ content: text, duration: 8 });
-    return;
-  }
   if (Vue && Vue.prototype && Vue.prototype.$message) {
     Vue.prototype.$message({ message: text, type: "error", duration: 8000 });
   }
@@ -272,7 +268,7 @@ export function installHost({ Vue, store, widget, bus, runtimeBase }) {
     version: 1,
     runtimeBase: runtimeBase || "/widget-runtime/",
     runtimeLoad: {},
-    Vue,
+    get Vue() { return isVue2Runtime(Vue) ? Vue : window.vue; },
     // 不暴露 api / widget / service / store：元件只能 emit event / listen 结果，接口访问全部在 handler 侧；
     // 状态只能通过下面注册过的受控口子拿（自己的属性、登记过的值），不能自行翻 store
     getProperties(id) {

@@ -1,3 +1,6 @@
+import { isVue2Runtime } from "./widgetLegacyApi.js";
+import { ensureWidgetLibraries } from "./widgetLibraries.js";
+
 const RUNTIMES = { vue2: true, vue3: true, react: true };
 
 function host() {
@@ -6,14 +9,16 @@ function host() {
 
 function runtimeUrl(runtime) {
   const base = host().runtimeBase || "/widget-runtime/";
-  const files = { vue3: "vue3.js", react: "react.js" };
+  const files = { vue2: "vue2.js", vue3: "vue3.js", react: "react.js" };
   const file = files[runtime];
   if (!file) return "";
   return base.endsWith("/") ? base + file : `${base}/${file}`;
 }
 
 function runtimeReady(runtime) {
-  if (runtime === "vue2") return true;
+  if (runtime === "vue2") {
+    return isVue2Runtime(host().Vue || window.vue);
+  }
   if (runtime === "vue3") return !!window.Vue3;
   if (runtime === "react") return !!(window.React && window.ReactDOM);
   return false;
@@ -51,7 +56,6 @@ export function ensureRuntime(runtime) {
   if (!RUNTIMES[runtime]) {
     return Promise.reject(new Error("元件未声明 runtime（vue2 / vue3 / react）"));
   }
-  if (runtime === "vue2") return Promise.resolve();
   const cache = loadCache();
   if (cache[runtime]) return cache[runtime];
   if (runtimeReady(runtime)) {
@@ -109,6 +113,10 @@ function defineStubElement(exported) {
 }
 
 export async function resolveWidgetExport(exported) {
+  return createCeHost(await resolveWidgetTag(exported), exported);
+}
+
+export async function resolveWidgetTag(exported) {
   if (!exported || exported.format !== "custom-element" || !exported.tag) {
     throw new Error("元件只认 Custom Element（format=custom-element + tag）");
   }
@@ -116,6 +124,7 @@ export async function resolveWidgetExport(exported) {
     throw new Error("元件未声明 runtime（vue2 / vue3 / react）");
   }
   await ensureRuntime(exported.runtime);
+  await ensureWidgetLibraries(exported);
   if (typeof exported.install === "function") {
     if (exported.revisionTag) exported.install(exported.revisionTag);
     else exported.install();
@@ -125,7 +134,7 @@ export async function resolveWidgetExport(exported) {
     throw new Error("元件版本未注册");
   }
   if (!exported.revisionTag) defineStubElement(exported);
-  return createCeHost(tag, exported);
+  return tag;
 }
 
 export function createCeHost(tag, widgetExport) {

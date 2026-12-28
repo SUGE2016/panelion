@@ -118,8 +118,13 @@ function resolveProjectWidgets(sourceDir, includeNames, names) {
     if (!fs.existsSync(file)) {
       throw new Error(`widget 入口不存在：${file}`);
     }
+    if (meta.libraries !== undefined && (!Array.isArray(meta.libraries) ||
+        meta.libraries.some(lib => lib !== "echarts" && lib !== "x6"))) {
+      throw new Error(`${item.name}/widget.json 的 libraries 仅支持 echarts 和 x6`);
+    }
     names.add(name);
     widgets.push({
+      libraries: meta.libraries,
       name,
       file,
       relativeFile: normalizePath(path.relative(sourceDir, file)),
@@ -353,6 +358,7 @@ function wrapPrelude(file, widget) {
   const meta = {
     format: "custom-element",
     runtime: widget.runtime,
+    libraries: widget.libraries,
     tag: widget.tag,
     name: widget.name,
     version: widget.version || "v1.0.0",
@@ -507,6 +513,7 @@ function createManifest(widgets, config, outputDir) {
       return {
         name: widget.name,
         runtime: widget.runtime,
+        libraries: widget.libraries,
         tag: widget.tag || `kb-${toKebab(widget.name)}`,
         version: widget.version || metadata.version || "v1.0.0",
         description: widget.description || metadata.description || widget.name,

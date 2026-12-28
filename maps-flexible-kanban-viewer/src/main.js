@@ -1,3 +1,4 @@
+import { widgetVuex } from "./util/widgetVuex";
 import Vue from "vue";
 import App from "./App.vue";
 import store from "./store/index";
@@ -6,6 +7,7 @@ import { installTranslations } from "./util/translations";
 import api from "./api/api";
 import util from "./util/util";
 import widget from "./util/widgets";
+import { isVue2Runtime } from "./util/widgetLegacyApi";
 import { installHost } from "./util/host";
 import { installClientEvent, startClientSync } from "./util/clientEvent";
 // 引入华泉自带依赖
@@ -21,23 +23,15 @@ import axios from "axios";
 import screenfull from "screenfull";
 
 /* 将widget相关依赖注册到window上去 */
-window.vuex = Vuex;
+window.vuex = widgetVuex(Vuex);
 window.Axios = axios;
-window.vue = Vue;
+if (isVue2Runtime(Vue)) window.vue = Vue;
 window.screenfull = screenfull;
 /* 将widget相关依赖注册到window上去 */
 
-import ElementUI from 'element-ui';
-import 'element-ui/lib/theme-chalk/index.css';
-Vue.use(ElementUI);
-
-import ViewUI from 'view-design';
-import 'view-design/dist/styles/iview.css';
-Vue.use(ViewUI);
-
-import 'vue-virtual-scroller/dist/vue-virtual-scroller.css'
-import VueVirtualScroller from 'vue-virtual-scroller'
-Vue.use(VueVirtualScroller);
+import { Message } from "element-ui";
+Vue.prototype.$message = Message;
+Vue.prototype.$Message = Message;
 
 Vue.prototype.$api = api;
 Vue.prototype.$util = util;
@@ -56,6 +50,7 @@ Vue.component(Preview.name,Preview)
 // 注册全局eventbus
 
 Vue.prototype.$EventBus = new Vue();
+if (!window.vue) window.legacyBus = Vue.prototype.$EventBus;
 installHost({
   Vue,
   store,
