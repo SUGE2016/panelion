@@ -16,16 +16,11 @@ import { asyncRouterMap } from "./router";
 import SlotTree from "./views/other/SlotTree.vue"
 import Preview from "./views/other/Preview.vue"
 
-// 引入X6
-import * as X6 from "@antv/x6";
-// 引入X6中vue节点
-import '@antv/x6-vue-shape'
 import Vuex from "vuex";
 import axios from "axios";
 import screenfull from "screenfull";
 
 /* 将widget相关依赖注册到window上去 */
-window.X6 = X6;
 window.vuex = Vuex;
 window.Axios = axios;
 window.vue = Vue;
@@ -43,9 +38,6 @@ Vue.use(ViewUI);
 import 'vue-virtual-scroller/dist/vue-virtual-scroller.css'
 import VueVirtualScroller from 'vue-virtual-scroller'
 Vue.use(VueVirtualScroller);
-
-const echarts = require("echarts")
-Vue.prototype.$echarts = echarts
 
 Vue.prototype.$api = api;
 Vue.prototype.$util = util;

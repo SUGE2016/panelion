@@ -115,10 +115,13 @@ def main():
                     page.on("pageerror", lambda error: errors.append(str(error)))
                     page.goto(f"http://127.0.0.1:{server.server_port}/#/login")
                     page.get_by_placeholder("用户名", exact=True).fill("admin")
+                    assert page.evaluate("!window.X6 && !window.vue.prototype.$echarts")
                     page.get_by_placeholder("密码", exact=True).fill(service.password)
                     page.get_by_role("button", name="登录", exact=True).click()
                     card = page.get_by_text("通用生产看板", exact=True)
                     expect(card).to_be_visible(timeout=30000)
+                    assert page.evaluate("""() => typeof window.X6?.Graph === 'function' &&
+                        typeof window.vue.prototype.$echarts?.init === 'function'""")
                     assert not messages, messages
                     base = page.url.split("#")[0]
                     link = base + "#/app/" + published["page_id"]
