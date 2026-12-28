@@ -51,7 +51,7 @@ python scripts/test_node_red_plugin.py
 
 编辑器登录时指定 `purpose=workflow.targets`，服务端直接签发最长十分钟的查询令牌，仅允许 `GET /api/v2/workflow/targets`。节点拒绝旧服务返回的通用访问令牌，升级时先更新服务。令牌仅保存在编辑器页面内存中，关闭或刷新后清除。密码提交后立即清空。资源代理不使用 Connection 执行凭据。
 
-已登录的宿主可用当前 Panelion 会话调用 `POST /auth/delegations`，仅将响应中的 `token` 作为 `X-Panelion-Editor-Token` 提交给 Node-RED 的 `GET panelion/editor/targets` 代理。委托不超过原会话有效期，原会话退出后失效。普通 App 授权每次查询时生效。独立编辑器登录表单使用本地账号，未传递宿主的通用访问令牌。
+已登录的宿主可用当前 Panelion 会话调用 `POST /api/v2/workflow/delegations`，仅将响应中的 `token` 作为 `X-Panelion-Editor-Token` 提交给 Node-RED 的 `GET panelion/editor/targets` 代理。委托不超过原会话有效期，原会话退出后失效。普通 App 授权每次查询时生效。独立编辑器登录表单使用本地账号，未传递宿主的通用访问令牌。
 
 受控模式可配置 `KANBAN_EDITOR_GROUPS`，示例为 `{"designers":["APP_ID"]}`。仅在登录时使用已配置 OIDC 提供方 UserInfo 的 `groups` 字符串数组。映射额外开放对应应用的已发布目标查询，不授予草稿编辑、执行、审批、发布或管理权限。应用内处理器授权仍生效。组映射委托最晚于单点登录十分钟后到期，须重新登录刷新组成员关系。未提供 groups 时沿用个人授权。
 

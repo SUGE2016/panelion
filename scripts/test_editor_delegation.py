@@ -93,7 +93,7 @@ def exercise():
                 targets = base + "targets"
 
                 def delegate(token):
-                    return call("/auth/delegations", token, {})["token"]
+                    return call("/api/v2/workflow/delegations", token, {})["token"]
 
                 session = call("/auth/sso/authorize", None)["access_token"]
                 assert call(targets, session)["items"] == []
@@ -102,7 +102,7 @@ def exercise():
                 call(targets + "?appId=" + visible, editor)
                 call(targets + "?appId=" + hidden, editor, status=404)
                 call(base + "drafts", editor, status=401)
-                call("/auth/delegations", editor, {}, 401)
+                call("/api/v2/workflow/delegations", editor, {}, 401)
                 call("/app", editor, {"name": "forbidden"}, 401)
                 call(base + "subscriptions", editor, {}, 401)
                 call("/auth/logout", session, {})
@@ -112,7 +112,12 @@ def exercise():
                 assert not call(targets, delegate(fresh))["items"]
                 for name in ("local", "nodered"):
                     call("/auth/register", body={"userName": name, "passWord": service.password})
-                call("/auth/delegations", service.login("nodered")["access_token"], {}, 403)
+                call(
+                    "/api/v2/workflow/delegations",
+                    service.login("nodered")["access_token"],
+                    {},
+                    403,
+                )
                 local = call(
                     "/auth/login",
                     None,

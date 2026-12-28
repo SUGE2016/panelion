@@ -31,11 +31,6 @@ public class AuthController {
     @Resource
     private com.cloume.maps.flexibleKanban.security.EditorDelegation editor;
 
-    @PostMapping("/delegations")
-    public java.util.Map<String,Object> delegate(HttpServletRequest request, java.security.Principal principal) {
-        return editor.issue(principal.getName(), request.getHeader("Authorization"));
-    }
-
     @PostMapping("/login")
     public RestResponse<?> login(@RequestBody UserInfoDTO user) {
         if (ssoProperties.isEnabled() && ssoProperties.isDisableLocalLogin()) {
