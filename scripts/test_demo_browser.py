@@ -120,14 +120,18 @@ def main():
                     page.get_by_role("button", name="登录", exact=True).click()
                     card = page.get_by_text("通用生产看板", exact=True)
                     expect(card).to_be_visible(timeout=30000)
-                    assert page.evaluate("!window.X6 && !window.echarts && !window.vue.prototype.$echarts")
+                    assert page.evaluate(
+                        "!window.X6 && !window.echarts && !window.vue.prototype.$echarts"
+                    )
                     assert not messages, messages
                     base = page.url.split("#")[0]
                     link = base + "#/app/" + published["page_id"]
                     dashboard = page.locator("hqit-demo-dashboard")
                     page.goto(link)
                     expect(dashboard).to_be_visible(timeout=15000)
-                    assert page.evaluate("!window.X6 && !window.echarts && !window.vue.prototype.$echarts")
+                    assert page.evaluate(
+                        "!window.X6 && !window.echarts && !window.vue.prototype.$echarts"
+                    )
                     selected = "JSON.parse(localStorage.selectAppInfo).id"
                     assert page.evaluate(selected) == published["app_id"]
                     page.goto(base + "#/app/missing-page")
