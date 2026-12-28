@@ -222,7 +222,6 @@ public class AppController {
     @PostMapping("/event")
     @ApiOperation(value = "编辑路由事件")
     public RestResponse<?> createdPageRoute(@ApiParam("页面参数") @RequestBody PageRoute body) {
-        log.info("编辑路由页面参数：" + body);
         var scope = access.handlerScope(body.getTarget().getString("appId"));
         handlers.catalog().require(scope, body.getHandler());
         PageRoute pageRoute = pageService.createdPageRoute(body);

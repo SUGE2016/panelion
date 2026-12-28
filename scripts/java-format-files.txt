@@ -43,3 +43,5 @@ maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/servic
 maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/service/Impl/WorkflowReleaseController.java
 maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/model/WorkflowRelease.java
 maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/dao/WorkflowReleaseRepository.java
+maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/service/Impl/AuthoringController.java
+maps-flexible-kanban-service/src/main/java/com/cloume/maps/flexibleKanban/model/AuthoringReceipt.java
