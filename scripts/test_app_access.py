@@ -343,7 +343,96 @@ def check_handlers(call, a, b, page, editor, other):
     print("PASS: BPMN, built-in and local handlers share the same application grants")
 
 
+def check_approvals():
+    from test_scoped_workflow import agent_calls
+
+    with ServiceFixture(
+        {"KANBAN_ACCESS_MODE": "controlled", "KANBAN_PUBLISH_APPROVAL_APPS": "*"}
+    ) as service:
+        admin = service.login()["access_token"]
+        for user in ("alice", "reviewer", "visitor"):
+            assert (
+                service.call(
+                    "/auth/register",
+                    "POST",
+                    {"userName": user, "passWord": service.password},
+                    admin,
+                )[0]
+                == 200
+            )
+        alice, reviewer, visitor = [
+            service.login(u)["access_token"] for u in ("alice", "reviewer", "visitor")
+        ]
+        app = agent_calls(service, admin, "create", {"request": "app", "data": {"name": "Review"}})[
+            "appId"
+        ]
+
+        def grant(user, ops):
+            assert (
+                service.call("/api/access/apps/" + app + "/grants/" + user, "PUT", ops, admin)[0]
+                == 200
+            )
+
+        manage = ["read", "edit", "manage"]
+        grant("alice", manage + ["publish"])
+        grant("reviewer", manage)
+        assert service.call("/app/publishApp", "POST", {"id": app}, admin)[0] == 403
+
+        def request(key, previous=None):
+            op = "rollback" if previous else "publish"
+            args = {
+                "app": app,
+                "revision": agent_calls(service, alice, "drafts", {"app": app})["revision"],
+            }
+            if previous:
+                args["previous"] = previous
+            digest = agent_calls(service, alice, "validate", args)["validationDigest"]
+            publish = dict(args, digest=digest, request=key)
+            pending = agent_calls(service, alice, op, publish)
+            assert pending["status"] == "approval_required" and pending["operation"] == op
+            ref = {"app": app, "approval": pending["approvalId"]}
+            assert agent_calls(service, reviewer, "approval", ref) == pending
+            return publish, dict(ref, revision=args["revision"], digest=digest)
+
+        first, review = request("first")
+        agent_calls(service, alice, "approve", review, "403")
+        agent_calls(
+            service, visitor, "approval", {"app": app, "approval": review["approval"]}, "404"
+        )
+        agent_calls(service, reviewer, "approve", {**review, "digest": "other"}, "409")
+        assert agent_calls(service, reviewer, "reject", review)["status"] == "rejected"
+        agent_calls(service, reviewer, "approve", review, "409")
+        assert agent_calls(service, alice, "publish", first)["status"] == "rejected"
+        first, review = request("second")
+        assert agent_calls(service, reviewer, "approve", review)["status"] == "approved"
+        grant("reviewer", ["read", "edit"])
+        agent_calls(service, alice, "publish", first, "403")
+        grant("reviewer", manage)
+        service.restart()
+        receipt = agent_calls(service, alice, "publish", first)
+        assert receipt["publishedRevision"] == 1
+        second, review = request("third")
+        agent_calls(service, admin, "approve", review)
+        agent_calls(
+            service,
+            alice,
+            "page",
+            {
+                "app": app,
+                "revision": second["revision"],
+                "request": "page",
+                "data": {"name": "Changed"},
+            },
+        )
+        agent_calls(service, alice, "publish", second, "409")
+        rollback, review = request("restore", 1)
+        assert agent_calls(service, admin, "approve", review)["status"] == "approved"
+        assert agent_calls(service, alice, "rollback", rollback)["publishedRevision"] == 2
+        print("PASS: approval, rejection, reviewer revocation, stale approval and guarded rollback")
+
+
 if __name__ == "__main__":
+    check_approvals()
     run("shared")
     with ThreadingHTTPServer(("127.0.0.1", 0), Catalog) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()

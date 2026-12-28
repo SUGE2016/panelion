@@ -136,6 +136,10 @@ public class AppServiceImpl implements IAppService {
     @Override
     @Transactional
     public RestResponse<?> publishApp(String appId) {
+        if (appAccess.requiresApproval(appId)) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.FORBIDDEN, "Use the validated approval workflow");
+        }
         try {
             appRepository.lockPublication(appId);
             App app = appRepository.getOne(appId);
