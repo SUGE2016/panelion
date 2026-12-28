@@ -109,12 +109,16 @@ public class WorkflowTargets {
         String version = app.getReleaseVersion().toString();
         if (revision != null && !version.equals(revision))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Published version changed");
+        var hidden = access.hiddenPages(appId);
         if (pageId == null) {
             var result =
                     pages.findAll(
                             (root, q, cb) ->
                                     cb.and(
                                             cb.equal(root.get("appId"), appId),
+                                            hidden.isEmpty()
+                                                    ? cb.conjunction()
+                                                    : root.get("id").in(hidden).not(),
                                             cb.isFalse(root.get("isRemoved")),
                                             cb.or(
                                                     cb.isFalse(root.get("disabled")),
@@ -138,6 +142,7 @@ public class WorkflowTargets {
                     result.hasNext(),
                     cursor);
         }
+        if (hidden.contains(pageId)) missing();
         MapsPageClient page = pages.findById(pageId).orElseThrow(WorkflowTargets::notFound);
         if (!appId.equals(page.getAppId())
                 || Boolean.TRUE.equals(page.getIsRemoved())
@@ -160,6 +165,9 @@ public class WorkflowTargets {
                         (root, q, cb) ->
                                 cb.and(
                                         cb.equal(root.get("appId"), appId),
+                                        hidden.isEmpty()
+                                                ? cb.conjunction()
+                                                : root.get("id").in(hidden).not(),
                                         cb.equal(root.get("fromPageId"), pageId),
                                         root.get("handler").in(allowed),
                                         cb.isFalse(root.get("isRemoved")),

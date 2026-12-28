@@ -72,11 +72,13 @@ public class DraftWorkflowController {
         Draft draft = drafts.load(appId);
         var current = draft.revision();
         if (revision != null && !revision.equals(current)) throw stale();
+        var hidden = access.hiddenPages(appId);
         List<?> items;
         if (pageId == null) {
             items =
                     draft.pages().stream()
                             .filter(WorkflowDrafts::active)
+                            .filter(p -> !hidden.contains(p.getId()))
                             .map(
                                     p ->
                                             Map.of(
@@ -88,6 +90,7 @@ public class DraftWorkflowController {
                                                     appId))
                             .toList();
         } else {
+            if (hidden.contains(pageId)) throw missing();
             draft.page(pageId);
             var catalog = handlers.catalog();
             var allowed = catalog.allowedRefs(access.handlerScope(appId));
@@ -179,6 +182,7 @@ public class DraftWorkflowController {
             throw invalid();
         Draft draft = drafts.load(input.appId());
         if (!draft.revision().equals(input.expectedRevision())) throw stale();
+        if (access.hiddenPages(input.appId()).contains(input.pageId())) throw missing();
         var page = draft.page(input.pageId());
         if (Boolean.TRUE.equals(page.getDisabled())) throw missing();
         var route =

@@ -29,6 +29,7 @@ public final class WorkflowSchema {
 
     public static void contract(JSONObject config) {
         if (config == null) return;
+        delivery(config);
         if (config.containsKey("workflowRevision")
                 && (!(config.get("workflowRevision") instanceof String pin)
                         || !pin.matches("sha256:[0-9a-f]{64}"))) bad();
@@ -40,6 +41,38 @@ public final class WorkflowSchema {
             if (targets == null || !targets.keySet().equals(outputs.keySet())) bad();
             for (Object value : outputs.values()) schema(value);
         }
+    }
+
+    /**
+     * Broadcast keys are page IDs in this App. Each value maps output names to widget instances.
+     */
+    public static String delivery(JSONObject config) {
+        if (config == null) return "reply";
+        String mode = config.getString("delivery");
+        if (!config.containsKey("delivery")) mode = "reply";
+        if (!"reply".equals(mode) && !"page".equals(mode) && !"broadcast".equals(mode)) bad();
+        if (!"reply".equals(mode)
+                && (!(config.get("outputs") instanceof JSONObject outputs)
+                        || outputs.isEmpty()
+                        || outputs.size() > 64)) bad();
+        if ("broadcast".equals(mode)) {
+            if (!(config.get("broadcastTargets") instanceof JSONObject)) bad();
+            var pages = config.getJSONObject("broadcastTargets");
+            if (pages.isEmpty() || pages.size() > 16) bad();
+            for (String page : pages.keySet()) {
+                if (page.isBlank()
+                        || page.length() > 128
+                        || !(pages.get(page) instanceof JSONObject targets)
+                        || !targets.keySet().equals(config.getJSONObject("outputs").keySet())
+                        || targets.values().stream()
+                                .anyMatch(
+                                        v ->
+                                                !(v instanceof String id)
+                                                        || id.isBlank()
+                                                        || id.length() > 128)) bad();
+            }
+        } else if (config.containsKey("broadcastTargets")) bad();
+        return mode;
     }
 
     public static void schema(Object value) {
