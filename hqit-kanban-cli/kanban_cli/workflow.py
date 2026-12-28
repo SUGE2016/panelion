@@ -8,6 +8,11 @@ from kanban_cli.client import KanbanError
 ROOT = "/api/v2/workflow"
 # Description, required arguments, optional arguments.
 OPERATIONS = {
+    "create": ("创建应用草稿或恢复原回执", ("request", "data"), ()),
+    "page": ("新建页面并返回默认槽位", ("app", "revision", "request", "data"), ()),
+    "place": ("放置元件", ("app", "revision", "request", "data"), ()),
+    "configure": ("配置元件实例", ("app", "revision", "request", "data"), ()),
+    "bind": ("创建或更新事件绑定", ("app", "revision", "request", "data"), ()),
     "validate": ("校验草稿或指定发布快照", ("app", "revision"), ("previous",)),
     "publish": ("发布已校验的草稿", ("app", "revision", "digest", "request"), ()),
     "releases": ("查看可恢复的发布版本", ("app",), ("cursor",)),
@@ -85,6 +90,11 @@ def call(client, operation, args):
             raise KanbanError("流程路径标识无效")
 
     app, page, sub = args.get("app"), args.get("page"), args.get("subscription")
+    if operation in ("create", "page", "place", "configure", "bind"):
+        change = {"operation": operation, "idempotencyKey": args["request"], "data": args["data"]}
+        if app:
+            change.update(appId=app, expectedRevision=args["revision"])
+        return client.api("POST", ROOT + "/changes", data=change)
     if operation == "handlers":
         return client.api("GET", "/api/v1/access/apps/" + app + "/handlers")
     if operation == "releases":

@@ -17,6 +17,20 @@ python kanban api PUT /widgets --data '{"widgetId":"INSTANCE_ID","panelId":"PANE
 
 MCP `api` 参数为 `method`、`path`、可选 `query` 和 `data`，直接使用 JSON 对象。实际三入口回归见 `scripts/test_authoring_flow.py`：新建应用、页面与元件目录、放置和配置、绑定事件、发布启用、修改后再次发布。文件上传仍使用服务的 multipart API，`api` 工具处理 JSON 请求。
 
+## 中断后继续创建
+
+`POST /api/v2/workflow/changes` 和下列 CLI、MCP 操作共享写入回执。每一步使用独立请求号，保存返回的 `appId`、`resourceId` 和 `revision`，页面回执还包含默认槽位 `panelId`。下一步使用上一步的版本。受控模式下创建应用需管理员，其余步骤需应用 read 和 edit 权限。
+
+```sh
+python kanban workflow create --request demo-app --data '{"name":"数量计算"}'
+python kanban workflow page --app APP --revision REV1 --request overview --data '{"name":"总览"}'
+python kanban workflow place --app APP --revision REV2 --request input --data '{"panelId":"PANEL","widgetId":"CATALOG_ID","index":0}'
+python kanban workflow configure --app APP --revision REV3 --request caption --data '{"panelId":"PANEL","widgetId":"INSTANCE_ID","index":0,"data":{"caption":"数量"}}'
+python kanban workflow bind --app APP --revision REV4 --request changed --data '{"pageId":"PAGE","widgetId":"INSTANCE_ID","eventName":"change","handler":"refresh","data":{}}'
+```
+
+重启或响应丢失后，原账号使用同一请求号、相同参数和原版本重试，取回该步成功时的回执。新写入前通过 `drafts` 核对当前版本。请求号按账号、操作和应用区分，同号换参数、旧版本新写入均返回 409。修改已有绑定时在 data 顶层传入原绑定 id。旧版通用接口不记录这类回执。
+
 ## 发现草稿与隔离试运行
 
 `workflow drafts` 依次列出有读写权限的应用、页面和元件实例。用返回的 `revision` 固定草稿，查看 `emits`、`listens`、端口 Schema 和已启用的事件绑定。`bound=false` 表示尚无启用的流程绑定。每次翻页传入 `--cursor` 和同一版本。MCP 对应 `workflow_drafts` 和 `workflow_preview`。

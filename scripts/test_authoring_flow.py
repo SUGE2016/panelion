@@ -7,6 +7,8 @@ import re
 import subprocess
 import sys
 from service_fixture import ROOT, ServiceFixture
+from test_scoped_workflow import agent_calls
+from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, str(ROOT / "hqit-kanban-cli"))
 from kanban_cli.client import KanbanClient
@@ -274,6 +276,76 @@ def main():
             )
         assert service.call("/app", "POST", {"name": "unauthorized"})[0] == 401
         print("PASS: unauthorized authoring rejected")
+        create = {"request": "create-1", "data": {"name": "Recoverable"}}
+
+        def post(operation, args):
+            body = {"operation": operation, "idempotencyKey": args["request"], "data": args["data"]}
+            if "app" in args:
+                body.update(appId=args["app"], expectedRevision=args["revision"])
+            return service.call("/api/v2/workflow/changes", "POST", body, token)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            attempts = list(pool.map(lambda _: post("create", create), range(2)))
+        assert attempts[0] == attempts[1] and attempts[0][0] == 200, attempts
+        created = agent_calls(service, token, "create", create)
+        assert attempts[0][1] == created
+        assert post("create", dict(create, data={"name": "another"}))[0] == 409
+        app_id = created["resourceId"]
+
+        def step(prior, operation, data):
+            args = {
+                "app": app_id,
+                "revision": prior["revision"],
+                "request": operation + "-1",
+                "data": data,
+            }
+            code, receipt = post(operation, args)
+            assert code == 200, (operation, code, receipt)
+            assert agent_calls(service, token, operation, args) == receipt
+            return args, receipt
+
+        page_args, created_page = step(created, "page", {"name": "One"})
+        assert post("page", dict(page_args, request="stale"))[0] == 409
+        service.restart()
+        assert post("page", page_args) == (200, created_page)
+        assert agent_calls(service, token, "create", create) == created
+        panel_id = created_page["panelId"]
+        placement = {"panelId": panel_id, "widgetId": catalog["id"], "index": 0}
+        assert (
+            post(
+                "place",
+                dict(
+                    page_args,
+                    revision=created_page["revision"],
+                    data={**placement, "panelId": panel},
+                ),
+            )[0]
+            == 404
+        )
+        _, placed = step(created_page, "place", placement)
+        config_args, configured = step(
+            placed,
+            "configure",
+            {**placement, "widgetId": placed["resourceId"], "data": {"caption": "Initial"}},
+        )
+        _, bound = step(
+            configured,
+            "bind",
+            {
+                "eventName": "change",
+                "handler": "refresh",
+                "pageId": created_page["resourceId"],
+                "widgetId": placed["resourceId"],
+                "data": {},
+            },
+        )
+        assert post("configure", config_args) == (200, configured)
+        draft = agent_calls(
+            service, token, "drafts", {"app": app_id, "page": created_page["resourceId"]}
+        )
+        assert draft["revision"] == bound["revision"] and len(draft["items"]) == 1
+        assert draft["items"][0]["emits"][0]["bindings"] == [bound["resourceId"]]
+        print("PASS: concurrent creation, restart, partial resume and stale edit protection")
 
 
 if __name__ == "__main__":
