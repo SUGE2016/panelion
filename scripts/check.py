@@ -116,6 +116,7 @@ def main():
     run([sys.executable, "scripts/test_authoring_flow.py"])
     run([sys.executable, "scripts/test_api_limits.py"])
     run([sys.executable, "scripts/test_app_access.py"])
+    run([sys.executable, "scripts/test_editor_delegation.py"])
     run([sys.executable, "scripts/test_scoped_workflow.py"])
     run(
         [

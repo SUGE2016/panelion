@@ -28,6 +28,14 @@ public class AuthController {
     @Resource
     private KanbanAuthSsoProperties ssoProperties;
 
+    @Resource
+    private com.cloume.maps.flexibleKanban.security.EditorDelegation editor;
+
+    @PostMapping("/delegations")
+    public java.util.Map<String,Object> delegate(HttpServletRequest request, java.security.Principal principal) {
+        return editor.issue(principal.getName(), request.getHeader("Authorization"));
+    }
+
     @PostMapping("/login")
     public RestResponse<?> login(@RequestBody UserInfoDTO user) {
         if (ssoProperties.isEnabled() && ssoProperties.isDisableLocalLogin()) {
@@ -39,6 +47,11 @@ public class AuthController {
         UserInfo userInfo = userService.findByUserName(user.getUsername());
         if (userInfo == null || !passwordEncoder.matches(user.getPassword(), userInfo.getPassWord())) {
             return RestResponse.bad(-1, "用户名或密码错误");
+        }
+        if (user.getPurpose() != null) {
+            if (!com.cloume.maps.flexibleKanban.security.EditorDelegation.PURPOSE.equals(user.getPurpose()))
+                return RestResponse.bad(-400, "Unsupported purpose");
+            return RestResponse.good(editor.issue(userInfo.getUserName(), null));
         }
         return RestResponse.good(authTokenService.issue(userInfo, Boolean.TRUE.equals(user.getRemember())));
     }
