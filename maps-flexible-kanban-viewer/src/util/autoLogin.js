@@ -35,7 +35,13 @@ export function readKanbanAuth() {
 }
 
 // Optional deployment hook. Local sign-out must complete even if another session cannot close.
-export async function notifySignedOut() {
+export async function signOut(api, leave) {
+  try {
+    if (api.logoutApi) await api.logoutApi();
+  } catch {
+    reportWarning("request");
+  }
+  await leave();
   const callback = window._config && window._config.onSignedOut;
   if (typeof callback !== "function") return;
   try {

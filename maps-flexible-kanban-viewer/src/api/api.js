@@ -19,6 +19,7 @@ export default {
     logoutApi() {
         return service({
             url: `${prefix}/auth/logout`,
+            timeout: 6000,
             method: 'post',
         })
     },

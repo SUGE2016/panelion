@@ -102,6 +102,7 @@ service.interceptors.response.use(
         if (error.response) {
             switch (error.response.status) {
                 case 401:
+                    if (url.endsWith("/auth/logout")) break;
                     if (!/flexible-kanban/.test((error.config && error.config.url) || '')) {
                         break;
                     }

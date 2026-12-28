@@ -199,7 +199,7 @@
       <div slot="footer">
         <div class="dialog-footer">
           <el-button class="cancel" @click="closeDialog">{{ $t("cancel") }}</el-button>
-          <el-button class="confirm" @click="confirm">{{ $t("confirm") }}</el-button>
+          <el-button class="confirm" :loading="signingOut" @click="confirm">{{ $t("confirm") }}</el-button>
         </div>
       </div>
     </el-dialog>
@@ -240,7 +240,7 @@ import { isOptionalMenu, readCreateMenus } from "./util/createMenus";
 import { productTitle } from "./util/pageTitle";
 import { shellEmbedNavItems } from "./util/shellEmbeds";
 import { pluginHref, pluginOriginOf } from "./util/frameSrc";
-import { readKanbanAuth, clearKanbanAuth, notifySignedOut } from "./util/autoLogin";
+import { readKanbanAuth, clearKanbanAuth, signOut } from "./util/autoLogin";
 import { createKanbanRealtime } from "./util/kanbanRealtime";
 import { registerWidget } from "./util/host";
 import { rememberLocale, syncSessionLocale } from "./util/locale";
@@ -307,6 +307,7 @@ export default {
       isMobile: !!(typeof window !== "undefined" && window._config && window._config.PDAAPPInfo),
       title: "",
 
+      signingOut: false,
       logoutVisible: false,//退出登录
 
       /* PDA选择App弹框 开始*/
@@ -856,21 +857,18 @@ export default {
     },
     // 点击确认退出系统
     confirm() {
-      const leave = () => {
-        sessionStorage.removeItem("token");
-        sessionStorage.removeItem("language");
-        sessionStorage.removeItem("authorities");
-        localStorage.removeItem("kanbanAuth");
-        this.$router.push({ path: "/login", query: { signedOut: "1" } });
-        this.$nextTick(notifySignedOut);
+      if (this.signingOut) return;
+      this.signingOut = true;
+      if (this.realtime) this.realtime.disconnect();
+      return signOut(this.$api, () => {
+        for (const key of ["token", "language", "authorities", "username", "userId"]) {
+          sessionStorage.removeItem(key);
+        }
+        clearKanbanAuth();
+        this.$router.replace({ path: "/login", query: { signedOut: "1" } });
         this.logoutVisible = false;
-      };
-      const req = this.$api.logoutApi && this.$api.logoutApi();
-      if (!req || !req.then) {
-        leave();
-        return;
-      }
-      req.then(leave, leave);
+        return this.$nextTick();
+      });
     },
     handleFlowMessage(data) {
       if (this.mqConfig.responseNotification == false) {
@@ -892,6 +890,7 @@ export default {
       }
       this.realtime = createKanbanRealtime({
         onAuthFailure: function (status, token) {
+          if (self.signingOut) return;
           if (status === 403) {
             if (self.$Message) self.$Message.error("当前账号无权订阅实时消息");
             return;
