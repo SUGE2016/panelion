@@ -47,6 +47,25 @@ def check_shell_embeds(page, service):
     expect(page.locator('iframe[title="Local report"]')).to_have_count(0)
 
 
+def check_dashboard_size(page, dashboard):
+    initial = page.viewport_size
+    for width, height in [(2560, 1440), (820, 600), (initial["width"], initial["height"])]:
+        page.set_viewport_size({"width": width, "height": height})
+        page.wait_for_function("""() => {
+            const stage = document.querySelector(".stage");
+            const board = document.querySelector("hqit-demo-dashboard");
+            return Math.abs(board.getBoundingClientRect().bottom - stage.getBoundingClientRect().bottom) <= 1;
+        }""")
+        assert dashboard.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+        if width == 2560:
+            assert dashboard.evaluate("el => el.scrollHeight <= el.clientHeight + 1")
+            expect(dashboard.get_by_role("status")).to_be_in_viewport()
+        if width == 820:
+            dashboard.locator("footer").scroll_into_view_if_needed()
+            expect(dashboard.get_by_role("status")).to_be_in_viewport()
+            dashboard.evaluate("el => el.scrollTop = 0")
+
+
 def main():
     with ServiceFixture({"KANBAN_SHELL_EMBED_ORIGINS": "https://reports.example"}) as service:
         spec = importlib.util.spec_from_file_location("demo", ROOT / "examples/create_demo.py")
@@ -183,6 +202,7 @@ def main():
                     dashboard.get_by_role("button", name="模拟下一批").click()
                     expect(dashboard.locator("[data-completed]")).to_have_text("958")
                     expect(dashboard.get_by_role("status")).to_have_text("已模拟 1 批")
+                    check_dashboard_size(page, dashboard)
                     screenshot = os.environ.get("KANBAN_SCREENSHOT")
                     if screenshot:
                         page.screenshot(path=screenshot, full_page=True)

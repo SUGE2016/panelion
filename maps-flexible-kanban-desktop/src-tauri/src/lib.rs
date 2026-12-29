@@ -40,18 +40,10 @@ fn board_script(config: &DesktopConfig) -> String {
     script
 }
 
-fn board_view(app: &tauri::AppHandle, label: &str) -> Option<tauri::Webview> {
-    let window = app.get_window("board")?;
-    window
-        .webviews()
-        .into_iter()
-        .find(|view| view.label() == label)
-}
-
 fn layout_board(app: &tauri::AppHandle) {
-    if board_view(app, "chrome").is_none() {
+    let Some(chrome) = app.get_webview("chrome") else {
         return;
-    }
+    };
     let Some(window) = app.get_window("board") else {
         return;
     };
@@ -62,30 +54,24 @@ fn layout_board(app: &tauri::AppHandle) {
         return;
     }
     let scale = window.scale_factor().unwrap_or(1.0).max(1.0);
-    let width = size.width as f64 / scale;
-    let height = size.height as f64 / scale;
     let fullscreen = window.is_fullscreen().unwrap_or(false);
-    let Some(content) = board_view(app, "board") else {
-        return;
-    };
-    if fullscreen {
-        if let Some(chrome) = board_view(app, "chrome") {
-            let _ = chrome.hide();
-        }
-        let _ = content.set_position(tauri::LogicalPosition::new(0.0, 0.0));
-        let _ = content.set_size(tauri::LogicalSize::new(width, height));
-        return;
-    }
-    if let Some(chrome) = board_view(app, "chrome") {
+    let top = if fullscreen {
+        let _ = chrome.hide();
+        0
+    } else {
+        let height = (scale * CHROME_HEIGHT).round() as u32;
+        let _ = chrome.set_size(tauri::PhysicalSize::new(size.width, height));
         let _ = chrome.show();
-        let _ = chrome.set_position(tauri::LogicalPosition::new(0.0, 0.0));
-        let _ = chrome.set_size(tauri::LogicalSize::new(width, CHROME_HEIGHT));
+        let maximized = window.is_maximized().unwrap_or(false);
+        let _ = chrome.eval(format!("window.setMaximized?.({maximized})"));
+        height
+    };
+    if let Some(content) = app.get_webview("board") {
+        let _ = content.set_bounds(tauri::Rect {
+            position: tauri::PhysicalPosition::new(0, top as i32).into(),
+            size: tauri::PhysicalSize::new(size.width, size.height.saturating_sub(top)).into(),
+        });
     }
-    let _ = content.set_position(tauri::LogicalPosition::new(0.0, CHROME_HEIGHT));
-    let _ = content.set_size(tauri::LogicalSize::new(
-        width,
-        (height - CHROME_HEIGHT).max(0.0),
-    ));
 }
 
 fn hide_settings(app: &tauri::AppHandle) {
@@ -120,7 +106,7 @@ fn set_board_fullscreen(app: &tauri::AppHandle, fullscreen: Option<bool>) {
     };
     let next = fullscreen.unwrap_or_else(|| !window.is_fullscreen().unwrap_or(false));
     let _ = window.set_fullscreen(next);
-    if let Some(view) = board_view(app, "board") {
+    if let Some(view) = app.get_webview("board") {
         let _ = view.eval(format!("window.__boardFullscreen={next};"));
         if next {
             let _ = view.set_focus();
@@ -210,7 +196,7 @@ fn dispatch_action(app: &tauri::AppHandle, path: &str, query: &str) {
             let code = query_value(query, "code").parse::<u16>().unwrap_or(404);
             let page = query_value(query, "url");
             let fault = board::fault_for_status(code);
-            if let Some(window) = app.get_webview_window("board") {
+            if let Some(window) = app.get_webview("board") {
                 let _ = show_fault(&window, &fault, &page);
             }
         }
@@ -267,7 +253,7 @@ fn icon_button(icon: &str, tip: &str) -> gtk::Button {
 #[cfg(target_os = "linux")]
 fn act_on(app: &tauri::AppHandle, label: &str, action: &str) {
     match action {
-        "close" if label == "board" => app.exit(0),
+        "close" if label == "board" || app.get_window("board").is_none() => app.exit(0),
         "close" => {
             SETTINGS_REQUESTED.store(false, Ordering::SeqCst);
             if let Some(window) = app.get_webview_window(label) {
@@ -345,6 +331,7 @@ fn settings_tools() -> &'static [(&'static str, &'static str, &'static str)] {
     ]
 }
 
+#[cfg(not(target_os = "windows"))]
 fn attach_header_when_ready(app: &tauri::AppHandle) {
     let open_header = {
         let app = app.clone();
@@ -366,21 +353,82 @@ fn attach_header_when_ready(app: &tauri::AppHandle) {
     let _ = app.run_on_main_thread(open_header);
 }
 
-fn ensure_board_window(
+#[cfg(target_os = "windows")]
+fn create_board(
     app: &tauri::AppHandle,
-    config: &DesktopConfig,
-    home: &str,
-) -> Result<tauri::WebviewWindow, String> {
-    if let Some(window) = app.get_webview_window("board") {
-        if let Some(parent) = app.get_window("board") {
-            let _ = parent.show();
-            let _ = parent.unminimize();
-        }
-        let _ = window.show();
-        return Ok(window);
-    }
-    let loading = board::loading_page(home)?;
-    let script = board_script(config);
+    loading: tauri::Url,
+    script: &str,
+) -> Result<tauri::Webview, String> {
+    let titlebar = tauri::WebviewUrl::App("titlebar.html".into());
+    let window = tauri::WindowBuilder::new(app, "board")
+        .title("柔性看板")
+        .inner_size(1280.0, 800.0)
+        .min_inner_size(420.0, 240.0)
+        .maximized(true)
+        .visible(false)
+        .decorations(false)
+        .build()
+        .map_err(|err| err.to_string())?;
+
+    // Keep the local controls separate from the remote board and its permissions.
+    let children = (|| -> tauri::Result<_> {
+        let controls = app.clone();
+        let chrome = tauri::WebviewBuilder::new("chrome", titlebar)
+            .focused(false)
+            .on_page_load(|view, payload| {
+                if payload.event() == tauri::webview::PageLoadEvent::Finished {
+                    layout_board(view.app_handle());
+                }
+            })
+            .on_navigation(move |url| {
+                if url.host_str() == Some("desktop.kanban.local") {
+                    let app = controls.clone();
+                    match url.path() {
+                        "/drag" => {
+                            if let Some(window) = app.get_window("board") {
+                                let _ = window.start_dragging();
+                            }
+                        }
+                        "/refresh" => {
+                            if let Some(board) = app.get_webview("board") {
+                                let _ = board.reload();
+                            }
+                        }
+                        _ => return intercept(&app, url),
+                    }
+                    return false;
+                }
+                url.path() == "/titlebar.html"
+                    && matches!(url.host_str(), Some("tauri.localhost" | "localhost" | "127.0.0.1"))
+            });
+        let origin = tauri::LogicalPosition::new(0.0, 0.0);
+        window.add_child(chrome, origin, tauri::LogicalSize::new(1280.0, CHROME_HEIGHT))?;
+        let handle = app.clone();
+        let board = tauri::WebviewBuilder::new("board", tauri::WebviewUrl::External(loading))
+            .initialization_script(script)
+            .on_navigation(move |url| intercept(&handle, url))
+            .on_page_load(|view, payload| {
+                if payload.event() == tauri::webview::PageLoadEvent::Finished {
+                    let fullscreen = view.window().is_fullscreen().unwrap_or(false);
+                    let _ = view.eval(format!("window.__boardFullscreen={fullscreen};"));
+                }
+            });
+        window.add_child(board, origin, window.inner_size()?)
+    })();
+    let board = children.map_err(|err| {
+        let _ = window.destroy();
+        err.to_string()
+    })?;
+    layout_board(app);
+    Ok(board)
+}
+
+#[cfg(not(target_os = "windows"))]
+fn create_board(
+    app: &tauri::AppHandle,
+    loading: tauri::Url,
+    script: &str,
+) -> Result<tauri::Webview, String> {
     let app_handle = app.clone();
     let window = tauri::WebviewWindowBuilder::new(app, "board", tauri::WebviewUrl::External(loading))
         .title("柔性看板")
@@ -404,20 +452,40 @@ fn ensure_board_window(
         .build()
         .map_err(|err| err.to_string())?;
     attach_header_when_ready(app);
-    let events = app.clone();
-    window.on_window_event(move |event| match event {
-        tauri::WindowEvent::CloseRequested { .. } => events.exit(0),
-        _ => {}
-    });
-    Ok(window)
+    Ok(window.as_ref().clone())
 }
 
-fn show_fault(window: &tauri::WebviewWindow, fault: &BoardFault, home: &str) -> BoardNotice {
-    if let Ok(page) = fault.page_url(home) {
-        let _ = window.navigate(page);
+fn ensure_board_window(
+    app: &tauri::AppHandle,
+    config: &DesktopConfig,
+    home: &str,
+) -> Result<tauri::Webview, String> {
+    if let Some(board) = app.get_webview("board") {
+        let _ = board.window().show();
+        let _ = board.window().unminimize();
+        return Ok(board);
     }
-    let _ = window.set_title(&fault.title);
-    let _ = window.set_focus();
+    let board = create_board(app, board::loading_page(home)?, &board_script(config))?;
+    let events = app.clone();
+    board.window().on_window_event(move |event| match event {
+        tauri::WindowEvent::CloseRequested { .. } => events.exit(0),
+        #[cfg(target_os = "windows")]
+        tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ScaleFactorChanged { .. } => {
+            layout_board(&events);
+        }
+        _ => {}
+    });
+    #[cfg(target_os = "windows")]
+    board.window().show().map_err(|err| err.to_string())?;
+    Ok(board)
+}
+
+fn show_fault(view: &tauri::Webview, fault: &BoardFault, home: &str) -> BoardNotice {
+    if let Ok(page) = fault.page_url(home) {
+        let _ = view.navigate(page);
+    }
+    let _ = view.window().set_title(&fault.title);
+    let _ = view.set_focus();
     BoardNotice::fail(fault)
 }
 
@@ -427,26 +495,26 @@ fn open_board_window(
 ) -> Result<BoardNotice, String> {
     let _guard = BOARD_LOCK.lock().map_err(|_| "看板窗口正忙".to_string())?;
     let home = config.home_url.trim().to_string();
-    let window = ensure_board_window(app, config, &home)?;
+    let view = ensure_board_window(app, config, &home)?;
     if let Ok(page) = board::loading_page(&home) {
-        let _ = window.navigate(page);
+        let _ = view.navigate(page);
     }
-    let _ = window.set_title("柔性看板");
-    let _ = window.set_focus();
+    let _ = view.window().set_title("柔性看板");
+    let _ = view.set_focus();
 
     if home.is_empty() {
-        return Ok(show_fault(&window, &BoardFault::empty(), &home));
+        return Ok(show_fault(&view, &BoardFault::empty(), &home));
     }
     let url: tauri::Url = match home.parse() {
         Ok(url) => url,
-        Err(_) => return Ok(show_fault(&window, &BoardFault::invalid(), &home)),
+        Err(_) => return Ok(show_fault(&view, &BoardFault::invalid(), &home)),
     };
     if let Err(fault) = board::probe(&url) {
-        return Ok(show_fault(&window, &fault, &home));
+        return Ok(show_fault(&view, &fault, &home));
     }
-    window.navigate(url).map_err(|err| err.to_string())?;
-    let _ = window.set_title("柔性看板");
-    let _ = window.set_focus();
+    view.navigate(url).map_err(|err| err.to_string())?;
+    let _ = view.window().set_title("柔性看板");
+    let _ = view.set_focus();
     hide_settings(app);
     Ok(BoardNotice::ok())
 }
@@ -464,7 +532,7 @@ fn save_config(state: tauri::State<DesktopState>, config: DesktopConfig) -> Resu
 #[tauri::command]
 fn use_open_page(app: tauri::AppHandle) -> Result<(), String> {
     let window = app
-        .get_webview_window("board")
+        .get_webview("board")
         .ok_or("先打开看板，并进入要开机显示的那一页")?;
     window
         .eval(
@@ -502,6 +570,10 @@ pub fn run() {
                 let hidden = window.clone();
                 window.on_window_event(move |event| match event {
                     tauri::WindowEvent::CloseRequested { api, .. } => {
+                        // Closing the only visible window must end a manual session.
+                        if hidden.app_handle().get_window("board").is_none() {
+                            return;
+                        }
                         api.prevent_close();
                         SETTINGS_REQUESTED.store(false, Ordering::SeqCst);
                         let _ = hidden.hide();
@@ -519,8 +591,12 @@ pub fn run() {
                 let app_handle = app.handle().clone();
                 if let Err(err) = open_board_window(&app_handle, &config) {
                     eprintln!("打开看板: {err}");
+                    show_settings(&app_handle);
+                } else {
+                    hide_settings(&app_handle);
                 }
-                hide_settings(&app_handle);
+            } else {
+                show_settings(app.handle());
             }
             Ok(())
         })
