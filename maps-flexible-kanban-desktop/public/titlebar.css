@@ -1,0 +1,32 @@
+html, body { height: 100%; margin: 0; overflow: hidden; }
+body {
+  font: 13px "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  background: #102442;
+  color: #e7effc;
+  user-select: none;
+}
+header, .title, .actions, button { display: flex; align-items: center; }
+header { height: 100%; }
+.title { flex: 1; height: 100%; padding-left: 14px; gap: 9px; white-space: nowrap; }
+.title strong { font-size: 14px; font-weight: 600; }
+.title span { color: #b9cce5; }
+.sep { background: #49607d; width: 1px; height: 16px; margin: 0 8px; }
+button {
+  width: 40px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  justify-content: center;
+  cursor: pointer;
+}
+button:hover { background: #294569; color: white; }
+button:focus-visible { outline: 2px solid #58d9c7; outline-offset: -3px; }
+.sep ~ button { border-radius: 0; width: 46px; height: 40px; }
+button.close:hover { background: #c42b1c; }
+.restore { display: none; }
+.zoomed .restore { display: block; }
+.zoomed .expand { display: none; }
+@media (max-width: 480px) { .title span { display: none; } }
