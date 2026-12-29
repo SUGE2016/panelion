@@ -229,10 +229,28 @@ function assertSafeOutputDir(outputDir) {
   }
 }
 
+// Only the built-in components have a matching entry in runtime-controls.js.
+function shareControls(widget) {
+  const controls = {
+    "packages/core/B_DateTimePicker.vue": ["date-picker"],
+    "packages/core/B_Table.vue": ["table", "loading"],
+  }[normalizePath(path.relative(projectRoot, widget.file))];
+  if (!controls || widget.runtime !== "vue3") return;
+  const name = "el-" + controls[0];
+  widget.libraries = [...(widget.libraries || []), name];
+  widget.uiExternals = {};
+  for (const component of controls) {
+    const base = "element-plus/es/components/" + component;
+    widget.uiExternals[base + "/index.mjs"] = ["PanelionControls", name];
+    widget.uiExternals[base + "/style/css.mjs"] = ["PanelionControls", name];
+  }
+}
+
 function compileWidget(widget, options) {
   const webpackConfig = createWidgetWebpackConfig({
     projectRoot,
     componentFile: widget.file,
+    uiExternals: widget.uiExternals,
     outputDir: options.outputDir,
     name: widget.packName || widget.name,
     tag: widget.tag || `kb-${toKebab(widget.packName || widget.name)}`,
@@ -298,7 +316,7 @@ function compileOnce(webpackConfig) {
   });
 }
 
-async function buildSharedRuntimes(outputDir, minify) {
+async function buildSharedRuntimes(outputDir, minify, sharedUi) {
   const runtimeDir = path.join(outputDir, "runtime");
   fs.mkdirSync(runtimeDir, { recursive: true });
   for (const runtime of ["vue3", "react"]) {
@@ -306,9 +324,15 @@ async function buildSharedRuntimes(outputDir, minify) {
       createRuntimeWebpackConfig({
         runtime,
         outputDir: runtimeDir,
+        sharedUi,
         minify,
       })
     );
+  }
+  // Optional runtime and its hashed chunks must be deployed together.
+  if (sharedUi) {
+    process.stdout.write(`请先将 ${runtimeDir} 整体部署到 Viewer 的 widget-runtime/ 目录。\n`);
+    return;
   }
   const hosts = [
     path.resolve(projectRoot, "../maps-flexible-kanban-viewer/public/widget-runtime"),
@@ -440,6 +464,11 @@ function validateBundle(file, expectedName, runtime) {
       throw new Error(`Custom Element 标签非法：${exported.tag}`);
     }
     if (typeof exported.install === "function") {
+      for (const name of exported.libraries || []) {
+        if (name === "el-date-picker" || name === "el-table") {
+          dom.window.PanelionControls = { [name]: require(path.join(packModules, "element-plus")) };
+        }
+      }
       exported.install();
       exported.install(exported.revisionTag);
       if (!dom.window.customElements.get(exported.revisionTag)) {
@@ -566,13 +595,15 @@ async function main() {
     sourceMap: config.sourceMap === true,
   };
   const widgets = resolveWidgets(config, includeNames);
+  const sharedUi = args["shared-ui"] === true;
+  if (sharedUi) widgets.forEach(shareControls);
   if (config.clean !== false && !args["no-clean"]) {
     rimraf.sync(outputDir);
     rimraf.sync(`${outputDir}.zip`);
   }
   fs.mkdirSync(outputDir, { recursive: true });
   if (widgets.some((widget) => widget.runtime === "vue3" || widget.runtime === "react")) {
-    await buildSharedRuntimes(outputDir, options.minify);
+    await buildSharedRuntimes(outputDir, options.minify, sharedUi);
   }
 
   process.stdout.write(`准备打包 ${widgets.length} 个 Widget 到 ${outputDir}\n`);

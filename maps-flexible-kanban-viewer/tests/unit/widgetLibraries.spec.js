@@ -1,5 +1,5 @@
 import { expect } from "chai";
-import { widgetLibraries } from "../../src/util/widgetLibraries";
+import { ensureWidgetLibraries, widgetLibraries } from "../../src/util/widgetLibraries";
 
 describe("optional widget libraries", () => {
   const legacy = { tag: "kb-probe", install() { return [this.$echarts, window.X6]; } };
@@ -18,6 +18,30 @@ describe("optional widget libraries", () => {
     expect(widgetLibraries({ ...legacy, libraries: ["echarts", "echarts"] }, config))
       .to.deep.equal(["echarts"]);
     expect(widgetLibraries({ tag: "kb-other" }, config)).to.deep.equal([]);
+  });
+
+  it("loads shared controls only for Vue 3 and retries after a failed download", async () => {
+    const original = window.PanelionControls;
+    const pack = { runtime: "vue3", libraries: ["el-table", "el-table"] };
+    const calls = [];
+    try {
+      delete window.PanelionControls;
+      expect(await ensureWidgetLibraries(pack).catch(e => e.message)).to.include("Vue 3");
+      window.PanelionControls = {
+        async load(name) {
+          calls.push(name);
+          if (calls.length === 1) throw new Error("offline");
+        },
+      };
+      const legacy = { ...pack, runtime: "vue2" };
+      expect(await ensureWidgetLibraries(legacy).catch(e => e.message)).to.include("Vue 3");
+      expect(await ensureWidgetLibraries(pack).catch(e => e.message)).to.equal("offline");
+      await ensureWidgetLibraries(pack);
+      expect(calls).to.deep.equal(["el-table", "el-table"]);
+    } finally {
+      if (original === undefined) delete window.PanelionControls;
+      else window.PanelionControls = original;
+    }
   });
 
   it("rejects arbitrary URLs and malformed declarations", () => {

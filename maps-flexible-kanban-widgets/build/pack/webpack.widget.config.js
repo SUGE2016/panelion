@@ -127,7 +127,7 @@ function createVue3Config(options) {
       },
     },
     externalsType: "window",
-    externals: { vue: "Vue3" },
+    externals: { vue: "Vue3", ...options.uiExternals },
     module: {
       rules: [
         { test: /\.vue$/, loader: path.join(modules, "vue-loader") },
@@ -191,15 +191,20 @@ function createRuntimeWebpackConfig(options) {
   const modules = packModules();
   const vue3 = path.join(modules, "vue");
   const isVue3 = options.runtime === "vue3";
+  const shared = isVue3 && options.sharedUi;
   return {
     name: `runtime-${options.runtime}`,
     mode: options.minify ? "production" : "development",
     context: __dirname,
-    entry: path.join(__dirname, isVue3 ? "runtime-entry-vue3.js" : "runtime-entry-react.js"),
+    entry: shared
+      ? ["./runtime-entry-vue3.js", "./runtime-controls.js"]
+      : path.join(__dirname, isVue3 ? "runtime-entry-vue3.js" : "runtime-entry-react.js"),
+    module: { rules: shared ? [{ test: /\.css$/, use: cssUse() }] : [] },
     output: {
       path: options.outputDir,
       filename: `${options.runtime}.js`,
-      publicPath: "",
+      chunkFilename: "[name].[contenthash:8].js",
+      publicPath: shared ? "auto" : "",
     },
     resolve: {
       extensions: [".js", ".json"],
@@ -221,7 +226,14 @@ function createRuntimeWebpackConfig(options) {
     ],
     optimization: {
       minimize: options.minify,
-      splitChunks: false,
+      splitChunks: shared && {
+        chunks: "async",
+        cacheGroups: {
+          default: false,
+          defaultVendors: false,
+          controls: { minChunks: 2, name: "controls-common" },
+        },
+      },
       runtimeChunk: false,
     },
     performance: { hints: false },
