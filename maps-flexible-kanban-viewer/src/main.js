@@ -1,5 +1,5 @@
 import { widgetVuex } from "./util/widgetVuex";
-import Vue from "vue";
+import Vue, { defineAsyncComponent } from "vue";
 import App from "./App.vue";
 import store from "./store/index";
 import router from "./router";
@@ -14,9 +14,7 @@ import { installClientEvent, startClientSync } from "./util/clientEvent";
 import hqitPlugin from "hqit-plugin";
 // 引入华泉权限路由
 import { asyncRouterMap } from "./router";
-// 引入page切割panel组件
-import SlotTree from "./views/other/SlotTree.vue"
-import Preview from "./views/other/Preview.vue"
+import "./assets/styles/global.scss";
 
 import Vuex from "vuex";
 import axios from "axios";
@@ -45,8 +43,8 @@ Vue.prototype.$copyError = () => {
     Message.warning("复制失败！");
 }
 // 注册一个全局组件
-Vue.component(SlotTree.name,SlotTree)
-Vue.component(Preview.name,Preview)
+Vue.component("SlotTree", defineAsyncComponent(() => import("./views/other/SlotTree.vue")));
+Vue.component("Preview", defineAsyncComponent(() => import("./views/other/Preview.vue")));
 
 // 注册全局eventbus
 
@@ -65,8 +63,6 @@ installClientEvent(Vue);
 // 启动 _tx 注入捕获 + 老协议（window.notify / window.notifyConfig）转发
 startClientSync();
 
-// 引入全局的icon图标样式
-import './assets/iconfont/iconfont.css'
 import { routeDocumentTitle } from "./util/pageTitle";
 
 

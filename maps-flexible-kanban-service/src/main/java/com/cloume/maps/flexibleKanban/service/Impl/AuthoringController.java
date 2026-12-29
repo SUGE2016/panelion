@@ -2,6 +2,7 @@ package com.cloume.maps.flexibleKanban.service.Impl;
 
 import static com.cloume.maps.flexibleKanban.service.Impl.WorkflowDrafts.*;
 
+import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONObject;
 import com.cloume.maps.flexibleKanban.controller.*;
 import com.cloume.maps.flexibleKanban.dao.*;
@@ -224,6 +225,9 @@ public class AuthoringController {
                 route.getTarget().put("pageId", page);
                 route.getTarget().put("widgetId", instance);
                 route.setWidgetId(instance);
+                // Jackson leaves nested input and output maps as LinkedHashMap. Validate the same
+                // JSON representation used for the persisted draft and release.
+                route.setData(JSON.parseObject(route.getData().toJSONString()));
                 draft.ports(page, access.handlerScope(input.appId()))
                         .checkTargets(route, route.getData());
                 result = app.createdPageRoute(route);

@@ -122,6 +122,20 @@ def main():
                     page.get_by_role("button", name="登录", exact=True).click()
                     card = page.get_by_text("通用生产看板", exact=True)
                     expect(card).to_be_visible(timeout=30000)
+                    previews = """performance.getEntriesByType('resource').filter(
+                        r => r.name.includes('/editor-preview.') && r.name.endsWith('.js')
+                    ).length"""
+                    assert page.evaluate(previews) == 0
+                    for _ in range(2):
+                        page.evaluate(
+                            "postMessage({type:'kanban:preview', layout:{id:'test', children:[]}}, location.origin)"
+                        )
+                        expect(page.locator(".epf__page .heigh")).to_be_attached()
+                        page.evaluate(
+                            "postMessage({type:'kanban:preview', action:'close'}, location.origin)"
+                        )
+                        expect(page.locator(".epf")).to_have_count(0)
+                    assert page.evaluate(previews) == 1
                     assert page.evaluate(
                         "!window.X6 && !window.echarts && !window.vue && !widgetHost.Vue"
                     )

@@ -27,6 +27,8 @@ GRAPH = """{
       connectedCallback(){
         this.graph=new Graph({container:this,width:260,height:140});
         this.graph.addNode({shape:"rect",width:120,height:50,label:"Load"});
+        this.graph.addNode({shape:"vue-shape",x:130,width:110,height:50,
+          component:{template:"<span class='shape-label'>Ready</span>"}});
       }
       disconnectedCallback(){this.graph.dispose();}
     })
@@ -51,6 +53,7 @@ def verify_libraries(page, base, pages, loaded, native):
             assert page.evaluate("window.echarts===widgetHost.Vue.prototype.$echarts")
         else:
             expect(page.locator("probe-graph .x6-node").first).to_be_attached()
+            expect(page.locator("probe-graph .shape-label").first).to_have_text("Ready")
             assert page.evaluate("typeof X6.Graph.registerVueComponent === 'function'")
 
     show(first)

@@ -3,8 +3,9 @@
 export function widgetLibraries(pack, configured = window._config?.widgetLibraries) {
   const declared = pack.libraries ?? configured?.[pack.tag];
   if (declared !== undefined) {
-    if (!Array.isArray(declared) || declared.some(name => name !== "echarts" && name !== "x6")) {
-      throw new Error("元件 libraries 仅支持 echarts 和 x6");
+    const allowed = ["echarts", "x6", "el-table", "el-date-picker"];
+    if (!Array.isArray(declared) || declared.some(name => !allowed.includes(name))) {
+      throw new Error("元件 libraries 仅支持 echarts、x6、el-table 和 el-date-picker");
     }
     return [...new Set(declared)];
   }
@@ -19,7 +20,12 @@ export function widgetLibraries(pack, configured = window._config?.widgetLibrari
 // Webpack shares concurrent imports and clears failed chunk requests for retry.
 export async function ensureWidgetLibraries(pack) {
   await Promise.all(widgetLibraries(pack).map(async name => {
-    if (name === "echarts") {
+    if (name === "el-table" || name === "el-date-picker") {
+      if (pack.runtime !== "vue3" || !window.PanelionControls) {
+        throw new Error("请部署配套的 Vue 3 共享控件运行时");
+      }
+      await window.PanelionControls.load(name);
+    } else if (name === "echarts") {
       const charts = await import(/* webpackChunkName: "widget-echarts" */ "echarts");
       window.echarts = charts;
       const legacy = window.widgetHost?.Vue || window.vue;

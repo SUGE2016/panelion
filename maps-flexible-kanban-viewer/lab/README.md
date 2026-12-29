@@ -9,6 +9,8 @@ npm ci --prefix "$widgets/build/pack" --legacy-peer-deps
 npm run build --prefix "$widgets"
 node lab/webpack.cjs
 python3 lab/test.py "$widgets/dist/import" lean
+npm run build --prefix "$widgets" -- --shared-ui --output dist/shared
+python3 lab/test.py "$widgets/dist/shared" lean
 if [ -n "$WIDGET_ARCHIVE" ]; then
   python3 lab/test.py "$WIDGET_ARCHIVE" lean "$widgets/dist/import"
 fi
