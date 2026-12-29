@@ -328,16 +328,25 @@ def main():
             "configure",
             {**placement, "widgetId": placed["resourceId"], "data": {"caption": "Initial"}},
         )
+        route = {
+            "eventName": "change",
+            "handler": "refresh",
+            "pageId": created_page["resourceId"],
+            "widgetId": placed["resourceId"],
+        }
+        # Nested port maps must be validated against the current page at bind time.
+        for port in ("inputs", "outputs"):
+            invalid = {
+                "app": app_id,
+                "revision": configured["revision"],
+                "request": "foreign-" + port,
+                "data": {**route, "data": {port: {"in": "other-page-widget"}}},
+            }
+            assert post("bind", invalid)[0] == 422
         _, bound = step(
             configured,
             "bind",
-            {
-                "eventName": "change",
-                "handler": "refresh",
-                "pageId": created_page["resourceId"],
-                "widgetId": placed["resourceId"],
-                "data": {},
-            },
+            {**route, "data": {"outputs": {"in": placed["resourceId"]}}},
         )
         assert post("configure", config_args) == (200, configured)
         draft = agent_calls(

@@ -92,6 +92,73 @@ class WorkflowEnginesTest {
     }
 
     @Test
+    void n8nRestrictsEndpointAndOutputAndRejectsInvalidRevisionPins() {
+        var mapping = Map.of("doubleIt", HANDLER);
+        var token = "synthetic-test-only";
+        for (String url :
+                List.of(
+                        "http://example.org/webhook/",
+                        "https://user@host/webhook/",
+                        "https://host/webhook-test/",
+                        "https://host/webhook/?url=other")) {
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () ->
+                            engines(
+                                    List.of(
+                                            new Connection(
+                                                    "auto", "n8n", url, null, token, mapping))));
+        }
+        var engines =
+                engines(
+                        List.of(
+                                new Connection(
+                                        "auto",
+                                        "n8n",
+                                        "https://host/webhook/",
+                                        null,
+                                        token,
+                                        mapping)));
+        var catalog = registry(engines).catalog();
+        var handler = catalog.resolve(HANDLER);
+        var config = new JSONObject();
+        config.put("handlerContract", handler.contractIdentity());
+        config.put("outputs", JSONObject.parseObject("{'done':'widget'}"));
+        var dispatch = catalog.prepare(handler, config);
+        assertEquals("https://host/webhook/" + HANDLER, dispatch.control().destination());
+        assertFalse(dispatch.control().canCancel());
+        assertThrows(
+                IllegalArgumentException.class,
+                () ->
+                        engines(
+                                List.of(
+                                        new Connection(
+                                                "auto",
+                                                "n8n",
+                                                "https://host/webhook/",
+                                                null,
+                                                null,
+                                                mapping))));
+        assertThrows(
+                IllegalArgumentException.class,
+                () ->
+                        engines(
+                                List.of(
+                                        new Connection(
+                                                "auto",
+                                                "n8n",
+                                                "https://host/webhook/",
+                                                null,
+                                                token,
+                                                Map.of()))));
+        config.put("workflowRevision", "v1");
+        assertThrows(ResponseStatusException.class, () -> catalog.prepare(handler, config));
+        config.remove("workflowRevision");
+        config.getJSONObject("outputs").put("another", "other");
+        assertThrows(ResponseStatusException.class, () -> catalog.prepare(handler, config));
+    }
+
+    @Test
     void reservedEnginesNeverExposeOrDispatchHandlers() {
         var backends =
                 engines(
