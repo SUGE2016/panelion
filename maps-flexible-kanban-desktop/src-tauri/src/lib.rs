@@ -474,11 +474,15 @@ fn use_open_page(app: tauri::AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn open_board(
+async fn open_board(
     app: tauri::AppHandle,
-    state: tauri::State<DesktopState>,
+    state: tauri::State<'_, DesktopState>,
 ) -> Result<BoardNotice, String> {
-    open_board_window(&app, &state.config())
+    // Creating a WebView2 window on the IPC thread can block its event loop.
+    let config = state.config();
+    tauri::async_runtime::spawn_blocking(move || open_board_window(&app, &config))
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
