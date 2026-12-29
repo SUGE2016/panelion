@@ -121,6 +121,19 @@ class DesktopCspTests(unittest.TestCase):
     def tearDown(self):
         self.page.close()
 
+    def test_titlebar_loads_under_desktop_csp(self):
+        self.page.goto(f"http://127.0.0.1:{self.server.server_port}/titlebar.html")
+        buttons = self.page.get_by_role("button")
+        expect(buttons).to_have_count(6)
+        for width in (420, 481, 820, 1440):
+            self.page.set_viewport_size({"width": width, "height": 40})
+            self.assertTrue(self.page.evaluate("document.body.scrollWidth === innerWidth"))
+            for button in buttons.all():
+                expect(button).to_be_in_viewport(ratio=1)
+        self.page.evaluate("window.setMaximized(true)")
+        expect(self.page.get_by_role("button", name="还原")).to_be_visible()
+        self.assertEqual(self.page.evaluate("window.violations"), [])
+
     def test_settings_render_and_commands_remain_usable(self):
         field = self.page.get_by_placeholder("http://127.0.0.1/")
         field.fill("https://another.example/")
