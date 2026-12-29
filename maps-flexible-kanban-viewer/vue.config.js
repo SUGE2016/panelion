@@ -9,10 +9,19 @@ try {
 
 module.exports = {
     parallel: false,
+    terser: { terserOptions: { compress: { passes: 2 } } },
     runtimeCompiler: true,
     devServer: { host: "127.0.0.1" },
     publicPath: "./",
     chainWebpack: (config) => {
+        if (process.env.NODE_ENV === "production") {
+            // Cache the compiler-enabled Vue host separately from other dependencies.
+            config.optimization.get("splitChunks").cacheGroups.hostVue = {
+                name: "host-vue",
+                chunks: "initial",
+                test: /[\\/]@vue[\\/]compat[\\/]/,
+            };
+        }
         // Resolve Vue 2 peers from their workspace, but keep the shell on Vue 3.
         config.resolve.modules.add(legacy);
         config.resolve.alias

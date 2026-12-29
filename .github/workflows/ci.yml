@@ -8,6 +8,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -27,6 +29,7 @@ jobs:
       - run: npm install --prefix "$RUNNER_TEMP/panelion-node-red" --no-audit --no-fund node-red@5.0.10
       - run: python scripts/check.py
         env:
+          FORMAT_BASE: ${{ github.event.pull_request.base.sha || (github.ref == 'refs/heads/main' && 'HEAD^') || '' }}
           NODE_RED_SCRIPT: ${{ runner.temp }}/panelion-node-red/node_modules/node-red/red.js
   desktop-native:
     runs-on: ubuntu-24.04

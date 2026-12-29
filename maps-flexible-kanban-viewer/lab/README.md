@@ -33,11 +33,11 @@ npm run test:unit -- --reporter dot
 npm run build
 python3 lab/verify.py "$widgets/dist/import"
 if [ -n "$WIDGET_ARCHIVE" ]; then python3 lab/verify.py "$WIDGET_ARCHIVE"; fi
-python3 lab/size.py dist
+python3 lab/size.py --check dist
 ```
 
 默认构建使用 Vue 3 兼容模式及精简的 Vue 2 运行时。需要与旧宿主对照时，可将 `KANBAN_VIEWER_DIST` 指向旧版构建目录，在 `verify.py` 的归档目录参数后加 `--native`。
 
 verify.py 使用临时 Service、对象存储和独立数据库。登录失败提示、拒绝访问和外部嵌入站点使用受控响应，其余登录、应用创建、发布、元件下载和设置读写使用真实服务。测试结束后临时实例退出。
 
-图表测试使用另外两个测试元件。原宿主先打开柱状图，再模拟 X6 下载中断和重试。兼容宿主先打开流程图，再打开柱状图。两组都检查实际 SVG、X6 节点、Vue Shape 注册与换页后的请求次数。安装打包器依赖并执行 Viewer 构建后，运行 `python3 ../scripts/test_widget_runtimes.py` 可另行验证打包器传递依赖声明及三个框架同页挂载。
+图表测试使用另外两个测试元件。原宿主先打开柱状图，再模拟 X6 下载中断和重试。兼容宿主先打开流程图，再模拟 ECharts 下载中断和重试。两组都检查实际 SVG、X6 节点、Vue Shape 注册与换页后的请求次数。安装打包器依赖并执行 Viewer 构建后，运行 `python3 ../scripts/test_widget_runtimes.py` 可另行验证打包器传递依赖声明及三个框架同页挂载。

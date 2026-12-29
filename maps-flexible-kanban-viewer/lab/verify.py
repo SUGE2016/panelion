@@ -244,6 +244,15 @@ def main():
                 assert page.locator(".widget-ce-slot > *").count() == 11
                 for cls in ("el-switch", "el-date-editor", "el-table", "el-card"):
                     expect(page.locator(".widget-ce-slot ." + cls)).to_have_count(1)
+                if runtimes == {"vue2"}:
+                    # The standalone runtime supplies the original Element UI themes.
+                    for selector, prop, value in (
+                        (".el-switch", "display", "flex"),
+                        (".el-table", "position", "relative"),
+                        (".el-card", "overflow", "hidden"),
+                        (".el-date-editor", "position", "relative"),
+                    ):
+                        expect(page.locator(".widget-ce-slot " + selector)).to_have_css(prop, value)
                 assert page.evaluate("widgetHost.Vue.version.startsWith('2.')")
                 assert page.evaluate(
                     "!window.X6 && !window.echarts && !widgetHost.Vue.prototype.$echarts"

@@ -59,16 +59,16 @@ def verify_libraries(page, base, pages, loaded, native):
     show(first)
     assert loaded == [names[first]], loaded
     print("PASS first render", first, loaded)
-    if native:
-        page.route("**/js/widget-x6.*.js", lambda r: r.abort(), times=1)
-        page.goto(base + "#/app/" + pages["graph"])
-        expect(page.locator(".el-message--error").first).to_be_visible(timeout=10000)
-        assert not page.evaluate("!!window.X6")
-        show(first)
-        assert loaded == ["echarts", "x6"], loaded
-        print("PASS failed X6 download leaves charts usable")
+    failed = names[second]
+    page.route(f"**/js/widget-{failed}.*.js", lambda r: r.abort(), times=1)
+    page.goto(base + "#/app/" + pages[second])
+    expect(page.locator(".el-message--error").first).to_be_visible(timeout=10000)
+    assert not page.evaluate("!!window." + ("X6" if native else "echarts"))
+    show(first)
+    assert loaded == [names[first], failed], loaded
+    print("PASS failed download leaves the other library usable", failed)
     show(second)
-    expected = ["echarts", "x6", "x6"] if native else ["x6", "echarts"]
+    expected = [names[first], failed, failed]
     assert loaded == expected, loaded
     show(first)
     assert loaded == expected, loaded
