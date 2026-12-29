@@ -63,6 +63,13 @@ def main():
             root = lock["packages"][""]
             for key in ["name", "version", "dependencies", "devDependencies", "license", "engines"]:
                 assert root.get(key) == package.get(key), (path, key)
+    viewer = ROOT / "maps-flexible-kanban-viewer"
+    packages = read_json(viewer / "package-lock.json")["packages"]
+    for path, entry in packages.items():
+        if path.endswith("node_modules/vue") and entry["version"].startswith("2."):
+            assert entry.get("name") == "vue-patched", path
+        if path.endswith("node_modules/@vue/compiler-sfc"):
+            assert not entry["version"].startswith("2."), path
     desktop = ROOT / "maps-flexible-kanban-desktop"
     cargo = tomllib.loads((desktop / "src-tauri/Cargo.toml").read_text())["package"]
     assert cargo["version"] == read_json(desktop / "package.json")["version"]

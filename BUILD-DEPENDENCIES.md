@@ -4,7 +4,8 @@
 
 ## 兼容性调整
 
-- Viewer 保持 Vue 2.6.14，升级 Vue CLI 5.0.9 与 Webpack 5；固定 Webpack 5.104.1 以兼容 mochapack 的内部接口。Vue 与模板编译器版本一致，Sass 使用 additionalData。移除无测试用例的 Cypress 插件与未使用的压缩插件；端到端测试继续使用 Playwright。
+- Viewer 宿主使用 Vue 3 兼容模式。Vue CLI 5.0.9 使用 Webpack 5.104.1 以兼容 mochapack。
+- 旧元件按需加载 [vue-patched](https://github.com/bio/vue-patched) 2.7.16-patch.3 的纯运行时。该社区版本修复了 [GHSA-5j4c-8p2g-v4jx](https://github.com/advisories/GHSA-5j4c-8p2g-v4jx)。`legacy-runtime` 内的 Vue 依赖统一指向同一修复包，Vue 2.7 已内置组合式 API。宿主插件和单文件组件编译器沿用宿主版本。旧元件须预编译，已发布的脚本可直接加载。
 - Viewer 的开发服务器使用已修复版本，默认只监听 127.0.0.1；消息列表通过事件交回父组件更新，拖动列表使用 draggable 的 list 接口。
 - Manager 使用 Vite 6.4.6、Vitest 4.1.12 与兼容的 Vue 插件。开发服务器默认只监听 127.0.0.1。CI 使用 Node 24.22.3。
 - Service 使用 Maven 3.9.16，更新构建插件，并在插件类路径内覆盖受影响的 Commons、Plexus、HttpComponents 版本。应用依赖和业务 API 保持不变。
