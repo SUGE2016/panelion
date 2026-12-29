@@ -134,6 +134,9 @@ def main():
                     assert page.evaluate(
                         "!window.X6 && !window.echarts && window.vue === widgetHost.Vue && !window.vue.prototype.$echarts"
                     )
+                    assert page.evaluate(
+                        "window.vue.version.startsWith('2.7.') && typeof window.vue.compile === 'undefined'"
+                    )
                     selected = "JSON.parse(localStorage.selectAppInfo).id"
                     assert page.evaluate(selected) == published["app_id"]
                     page.goto(base + "#/app/missing-page")

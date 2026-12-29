@@ -6,6 +6,7 @@
 |---|---|
 | s3box | Apache-2.0；原文见 `s3box/LICENSE` |
 | Viewer 附带的 React 18.3.1 / React DOM 18.3.1 运行时 | MIT；原文见 `third-party-notices/react-LICENSE.txt`、`react-dom-LICENSE.txt` |
+| Viewer 按需加载的 [vue-patched](https://github.com/bio/vue-patched) 2.7.16-patch.3 运行时 | MIT，原文见 `third-party-notices/vue-patched-LICENSE.txt` |
 | Viewer 附带的 Vue 3.5.46 运行时 | MIT；原文见 `third-party-notices/vue3-LICENSE.txt` |
 | Maven Wrapper、Gradle Wrapper | Apache-2.0；保留脚本原声明，许可原文见 `third-party-notices/Apache-2.0.txt` |
 | Apache Commons Lang 3 | Apache-2.0；Maven 公共依赖，由 Spring Boot 依赖管理固定版本；许可原文见 `third-party-notices/Apache-2.0.txt` |

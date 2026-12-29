@@ -74,7 +74,11 @@
     "minimatch@>=9 <11": "11.0.28",
     "css-what@^6.0.0": "8.1.0",
     "hqit-plugin": {
-      "vue": "2.6.14"
+      "vue": "$vue"
+    },
+    "panelion-legacy-runtime": {
+      "vue": "npm:vue-patched@2.7.16-patch.3",
+      "@vue/compiler-sfc": "$@vue/compiler-sfc"
     }
   },
   "description": "柔性看板展示端：登录、应用列表与看板展示",
