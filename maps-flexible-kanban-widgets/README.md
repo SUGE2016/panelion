@@ -24,6 +24,18 @@ npm run build -- --include=Reading
 
 卡片、表格、日期选择器和开关按组件引入 Element Plus。日期选择器通过 `widgetHost.refreshPage(id, value)` 通知同页表格刷新，日期值使用毫秒时间戳。全屏开关通过 `widgetHost.setFullscreen(id, enabled)` 请求 Viewer 切换全屏。部署这些新包前，请升级到支持上述接口的 Viewer。
 
+### 日期选择器和表格共用依赖
+
+默认构建生成独立脚本。页面通常只用其中一个控件时，独立脚本的首次下载量更小。两者经常同页使用时，可在元件目录执行以下命令。
+
+```sh
+npm run build -- --shared-ui --output dist/shared
+```
+
+先将 `dist/shared/runtime/` 的全部文件部署到支持共享控件的 Viewer 的 `widget-runtime/` 目录，保留原有 `vue2.js`。确认运行时生效后再导入新版元件。更新时保留旧哈希文件，供已打开的页面使用。共享构建仅写入输出目录。
+
+`B_DateTimePicker` 和 `B_Table` 分别声明 `el-date-picker` 和 `el-table`，首次使用时下载对应控件和公共依赖。已发布的独立脚本无需重打包。使用旧宿主或仅部署单个脚本时，请沿用默认构建。
+
 ### 属性、事件和卸载
 
 打包器把元件封装为 Custom Element。Viewer 在挂载前写入 `widgetProps` 和 `widgetListeners`。属性或监听改变时，Viewer 调用元件的 `refreshWidget()`，保留原实例。老版 Vue 2 包继续使用原刷新方式。

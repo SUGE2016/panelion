@@ -231,11 +231,11 @@
 </template>
 
 <script>
+import "./assets/iconfont/iconfont.css";
 import "./util/element";
 import { reportWarning } from "@/util/diagnostics";
 import { mapMutations } from "vuex";
 import PdaMessageDrawer from "./components/PdaMessageDrawer";
-import EditorPreviewFloat from "./views/other/EditorPreviewFloat.vue";
 import { getBuildVersion } from "./buildVersion";
 import { isOptionalMenu, readCreateMenus } from "./util/createMenus";
 import { productTitle } from "./util/pageTitle";
@@ -262,7 +262,7 @@ export default {
   components: {
     EmbedFrame: () => import("./views/frame/EmbedFrame.vue"),
     PdaMessageDrawer, // 消息弹框
-    EditorPreviewFloat,
+    EditorPreviewFloat: () => import(/* webpackChunkName: "editor-preview" */ "./views/other/EditorPreviewFloat.vue"),
   },
   data() {
     return {

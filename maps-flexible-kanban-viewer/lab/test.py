@@ -116,6 +116,8 @@ def read_packs(folder):
 packs, runtimes = read_packs(archive)
 print("Verified 11 original SHA-256 digests")
 modern = runtimes == {"vue3"}
+runtime_dir = archive / "runtime"
+shared_ui = any(runtime_dir.glob("controls-common.*.js"))
 profile = sys.argv[2] if len(sys.argv) > 2 else "lean"
 assert profile in ["core", "lean", "vue2"]
 if profile == "core":
@@ -161,6 +163,10 @@ with sync_playwright() as p:
             return route.fulfill(body=code, content_type="text/javascript")
         if name in ["host.js", "vue2.js"]:
             f = out / (profile + ".js" if name == "vue2.js" else name)
+        elif shared_ui and (name == "vue3.js" or name.startswith("controls-")):
+            if name.startswith("controls-date.") and requests.count(name) == 1:
+                return route.abort()
+            f = runtime_dir / name
         elif name in ["vue3.js", "react.js"]:
             f = viewer / "public/widget-runtime" / name
         else:
@@ -186,6 +192,21 @@ with sync_playwright() as p:
             packs["Button"],
         )
         print("Network failure cleaned up")
+
+    if shared_ui:
+
+        def downloads():
+            return [n.split(".")[0] for n in requests if n.startswith("controls-")]
+
+        assert not downloads()
+        page.evaluate("src => probe.mount('table', src)", packs["B_Table"])
+        assert sorted(downloads()) == ["controls-common", "controls-table"]
+        page.evaluate("probe.clear()")
+        assert page.evaluate(
+            """async src => {try { await probe.mount('date', src); return false }
+              catch (e) { return e.name === 'ChunkLoadError' }}""",
+            packs["B_DateTimePicker"],
+        )
 
     def mount():
         page.evaluate(
@@ -300,5 +321,12 @@ with sync_playwright() as p:
         print(
             "PASS 11 original + 11 rebuilt widgets, independent inputs and clean unmount"
         )
+    if shared_ui:
+        assert sorted(downloads()) == [
+            "controls-common",
+            "controls-date",
+            "controls-date",
+            "controls-table",
+        ]
     print("PASS", profile)
     b.close()
