@@ -1,17 +1,16 @@
 package com.cloume.maps.flexibleKanban.license;
 
-import org.springframework.stereotype.Component;
-import org.springframework.web.filter.OncePerRequestFilter;
-
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+
+import org.springframework.stereotype.Component;
+import org.springframework.web.filter.OncePerRequestFilter;
+
 import java.io.IOException;
 
-/**
- * 只拦 Viewer 打开已发布页面。应用列表和 Creator 编辑不拦。
- */
+/** Viewer 打开已发布页面时校验许可证。Creator 由 AppAccessGate 按编辑操作校验。 */
 @Component
 public class LicenseFilter extends OncePerRequestFilter {
 
@@ -22,14 +21,16 @@ public class LicenseFilter extends OncePerRequestFilter {
     }
 
     @Override
-    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+    protected void doFilterInternal(
+            HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         String path = path(request);
         if ("GET".equals(request.getMethod()) && "/license".equals(path)) {
             gate.writeStatus(response);
             return;
         }
-        if ("GET".equals(request.getMethod()) && "1".equals(request.getParameter("type"))
+        if ("GET".equals(request.getMethod())
+                && "1".equals(request.getParameter("type"))
                 && ("/pages".equals(path) || "/panels".equals(path))) {
             if (!gate.allowOpen(response)) {
                 return;

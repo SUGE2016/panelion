@@ -3,6 +3,7 @@ package com.cloume.maps.flexibleKanban.security.access;
 import static com.cloume.maps.flexibleKanban.security.access.AppAccess.Operation.*;
 
 import com.alibaba.fastjson.JSONObject;
+import com.cloume.maps.flexibleKanban.license.LicenseGate;
 import com.cloume.maps.flexibleKanban.model.*;
 
 import jakarta.servlet.http.*;
@@ -28,10 +29,12 @@ public class AppAccessGate extends RequestBodyAdviceAdapter
         implements HandlerInterceptor, WebMvcConfigurer {
     private final AppAccess access;
     private final AppResources resources;
+    private final LicenseGate license;
 
-    public AppAccessGate(AppAccess access, AppResources resources) {
+    public AppAccessGate(AppAccess access, AppResources resources, LicenseGate license) {
         this.access = access;
         this.resources = resources;
+        this.license = license;
     }
 
     @Override
@@ -41,7 +44,9 @@ public class AppAccessGate extends RequestBodyAdviceAdapter
 
     @Override
     public boolean preHandle(HttpServletRequest req, HttpServletResponse res, Object handler) {
-        if (handler instanceof HandlerMethod method && access.controlled()) {
+        if (!(handler instanceof HandlerMethod method)) return true;
+        if (authoring(method, req)) license.requireCreator();
+        if (access.controlled()) {
             boolean body =
                     Arrays.stream(method.getMethodParameters())
                             .anyMatch(p -> p.hasParameterAnnotation(RequestBody.class));
@@ -53,6 +58,32 @@ public class AppAccessGate extends RequestBodyAdviceAdapter
                         null);
         }
         return true;
+    }
+
+    private static boolean authoring(HandlerMethod handler, HttpServletRequest request) {
+        String method = handler.getMethod().getName();
+        boolean write = !Set.of("GET", "HEAD", "OPTIONS").contains(request.getMethod());
+        return switch (handler.getBeanType().getSimpleName()) {
+            case "PanelForPageController",
+                    "AuthoringController",
+                    "DraftWorkflowController",
+                    "WorkflowReleaseController" ->
+                    true;
+            case "AppAccessController" -> method.equals("editor") || method.equals("handlers");
+            case "ScopedWorkflowController" -> method.equals("delegate");
+            case "PageController", "PanelController" ->
+                    write
+                            || (Set.of("getPages", "getListOrTree").contains(method)
+                                    && !"1".equals(request.getParameter("type")));
+            case "WidgetController" -> write && !method.equals("commitEvent");
+            case "AppController",
+                    "FileController",
+                    "AppAttachmentController",
+                    "WidgetGroupController",
+                    "ThemeController" ->
+                    write;
+            default -> false;
+        };
     }
 
     @Override

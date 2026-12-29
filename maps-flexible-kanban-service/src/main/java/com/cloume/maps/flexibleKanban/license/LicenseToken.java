@@ -15,18 +15,12 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Set;
 
-/**
- * 离线许可证。文件内容是 payload 的 base64url、点、Ed25519 签名的 base64url。
- * 验的是原始字节，不重新排 JSON。
- */
+/** 离线许可证。文件内容是 payload 的 base64url、点、Ed25519 签名的 base64url。 验的是原始字节，不重新排 JSON。 */
 public final class LicenseToken {
 
     public static final Set<String> FEATURES = Set.of("viewer", "creator", "train", "infer");
 
-    private LicenseToken() {
-    }
-
-
+    private LicenseToken() {}
 
     public static final class Status {
         public final boolean ok;
@@ -35,10 +29,19 @@ public final class LicenseToken {
         public final String expires;
         public final List<String> stations;
         public final List<String> features;
+        final boolean featuresDeclared;
 
         public final String product;
 
-        private Status(boolean ok, String reason, String customer, String expires, String product, List<String> stations, List<String> features) {
+        private Status(
+                boolean ok,
+                String reason,
+                String customer,
+                String expires,
+                String product,
+                List<String> stations,
+                List<String> features,
+                boolean featuresDeclared) {
             this.ok = ok;
             this.reason = reason;
             this.customer = customer;
@@ -46,18 +49,13 @@ public final class LicenseToken {
             this.product = product;
             this.stations = stations;
             this.features = features;
+            this.featuresDeclared = featuresDeclared;
         }
 
         public static Status deny(String reason) {
-            return new Status(false, reason, "", "", "", List.of(), List.of());
+            return new Status(false, reason, "", "", "", List.of(), List.of(), false);
         }
     }
-
-
-
-
-
-
 
     public static Status open(String token, PublicKey publicKey, LocalDate today) {
         if (token == null || token.isBlank()) {
@@ -116,14 +114,20 @@ public final class LicenseToken {
         if (today.isAfter(end)) {
             return Status.deny("许可证已过期");
         }
-        return new Status(true, "", customer, expires, product, strings(body.getJSONArray("stations")), strings(body.getJSONArray("features")));
+        return new Status(
+                true,
+                "",
+                customer,
+                expires,
+                product,
+                strings(body.getJSONArray("stations")),
+                strings(body.getJSONArray("features")),
+                body.containsKey("features"));
     }
 
     public static PublicKey publicKey(byte[] encoded) throws Exception {
         return KeyFactory.getInstance("Ed25519").generatePublic(new X509EncodedKeySpec(encoded));
     }
-
-
 
     private static List<String> strings(JSONArray array) {
         List<String> out = new ArrayList<>();
@@ -138,12 +142,6 @@ public final class LicenseToken {
         }
         return out;
     }
-
-
-
-
-
-
 
     private static byte[] b64d(String text) {
         return Base64.getUrlDecoder().decode(text);

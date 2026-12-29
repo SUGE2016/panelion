@@ -1,13 +1,15 @@
 package com.cloume.maps.flexibleKanban.license;
 
 import com.alibaba.fastjson.JSONObject;
+
+import jakarta.annotation.PostConstruct;
+import jakarta.servlet.http.HttpServletResponse;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-import jakarta.annotation.PostConstruct;
-import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -34,7 +36,10 @@ public class LicenseGate {
     @PostConstruct
     public void loadKey() throws Exception {
         byte[] encoded = getClass().getResourceAsStream("/license/ed25519.pub").readAllBytes();
-        publicKey = LicenseToken.publicKey(Base64.getDecoder().decode(new String(encoded, StandardCharsets.UTF_8).trim()));
+        publicKey =
+                LicenseToken.publicKey(
+                        Base64.getDecoder()
+                                .decode(new String(encoded, StandardCharsets.UTF_8).trim()));
         LicenseToken.Status status = status(LocalDate.now());
         if (!licenseRequired) {
             log.info("Internal self-use mode; commercial authorization terms remain applicable");
@@ -69,6 +74,7 @@ public class LicenseGate {
         body.put("ok", !licenseRequired || status.ok);
         body.put("required", licenseRequired);
         body.put("signedLicenseValid", status.ok);
+        body.put("creatorAllowed", !licenseRequired || allowsCreator(status));
         body.put("mode", licenseRequired ? "signed-license" : "internal-self-use");
         body.put("product", status.product);
         body.put("customer", status.customer);
@@ -83,6 +89,19 @@ public class LicenseGate {
         response.getWriter().write(body.toJSONString());
     }
 
+    private static boolean allowsCreator(LicenseToken.Status status) {
+        return status.ok && (!status.featuresDeclared || status.features.contains("creator"));
+    }
+
+    public void requireCreator() {
+        if (!licenseRequired) return;
+        var status = status(LocalDate.now());
+        if (!allowsCreator(status))
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.FORBIDDEN,
+                    status.ok ? "许可证未授权 Creator" : status.reason);
+    }
+
     public boolean allowOpen(HttpServletResponse response) throws IOException {
         if (!licenseRequired) {
             return true;
@@ -93,7 +112,8 @@ public class LicenseGate {
         }
         response.setStatus(200);
         response.setContentType("application/json;charset=UTF-8");
-        response.getWriter().write("{\"code\":-403,\"message\":\"" + status.reason + "\",\"result\":null}");
+        response.getWriter()
+                .write("{\"code\":-403,\"message\":\"" + status.reason + "\",\"result\":null}");
         return false;
     }
 }

@@ -2,6 +2,12 @@
 
 模块来源、构建与运行方式见上级目录 README.md 和 SOURCE-MANIFEST.json。
 
+## Creator 授权
+
+默认沿用内部自用模式。设置 `KANBAN_LICENSE_REQUIRED=true` 时，通过 `KANBAN_LICENSE_FILE` 指定签名许可证文件。编辑入口、草稿、页面及元件变更、工作流编排和发布操作逐次校验许可证，管理员也适用。通过许可校验后仍须满足原有应用权限。
+
+显式声明 `features` 的许可证需包含 `creator`。空列表和仅含 `viewer` 的列表不授予编辑能力。未声明该字段的有效旧证保持原行为。`GET /license` 的 `creatorAllowed` 表示许可状态。编辑操作未获许可时返回 HTTP 403。Viewer 展示、实时订阅和已发布工作流的运行规则保持不变。
+
 ## 发布快照升级
 
 升级前备份数据库，预留表锁时间。使用默认 `KANBAN_DDL_AUTO=update` 时，MySQL 和 PostgreSQL 首次启动会把 `panel_for_page_client` 中仍为 `varchar(255)` 的 `component_ids` 和 `styles_string` 扩为 `text`。SQLite 无需改表。
