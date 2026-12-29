@@ -13,7 +13,9 @@
 | Python | Ruff 基础错误检查及常见缺陷检查；异常保留原因；新增脚本按 Ruff 格式化 | CLI、IdP、scripts、examples 全量 lint；新增脚本格式检查 |
 | Rust | Cargo 锁定依赖构建；对象存储行为由跨模块测试覆盖 | s3box release 构建、Cargo test、实际上传读取 |
 
-Java 风格检查目前依赖编译及代码审阅，新增安全代码已接入固定版本 google-java-format，覆盖文件见 scripts/java-format-files.txt。Desktop、Android、Widgets 的既有构建证据保留，其完整质量门禁后续补齐。
+Java 和 Manager 的固定检查范围见 `scripts/java-format-files.txt` 和 `scripts/manager-format-files.txt`。在 Git 工作区还会检查新增和改动的 Java 文件、Manager 的 src 和 tests 下的 JS、TS、Vue 文件，以及 CLI 和 IdP 下的 Python 文件。Java 使用固定版本的 google-java-format AOSP，Manager 使用 Prettier，Python 使用 Ruff。PR 以目标分支为基准，本地默认与 origin/main 的共同祖先比较，包含未提交和未跟踪的源码。可用 `FORMAT_BASE` 指定基准提交。源码归档仅执行固定范围的检查。
+
+Viewer 的生产构建保留 webpack 的 244 KiB 提示。运行 `python lab/size.py --check dist` 检查入口、JS 和 CSS 总量，以及 ECharts、X6、Vue 2 的原始和 gzip 体积。三项兼容资源须按需加载，新增超过 244 KiB 的 JS 或 CSS 会使检查失败。
 
 修改应解决具体问题并保持范围清晰。功能变更与大批量格式变更分别提交；历史文件随实际修改逐步治理。删除死代码时先确认引用；新增类型避免使用 `any`；业务错误和基础设施错误分别处理。
 

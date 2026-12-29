@@ -17,6 +17,20 @@ webpack(
     },
     module: {
       rules: [
+        {
+          test: /controls[.]scss$/,
+          use: [
+            'vue-style-loader', 'css-loader',
+            {
+              loader: 'postcss-loader',
+              options: { postcssOptions: { config: false, plugins: ['postcss-discard-duplicates'] } }
+            },
+            {
+              loader: 'sass-loader',
+              options: { api: 'modern', sassOptions: { loadPaths: [legacy], style: 'compressed' } }
+            }
+          ]
+        },
         { test: /[.]css$/, use: ['vue-style-loader', 'css-loader'] },
         { test: /[.](woff|ttf)$/, type: 'asset/inline' }
       ]

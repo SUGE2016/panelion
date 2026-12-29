@@ -1,4 +1,4 @@
-"""Check selected Java files with pinned google-java-format, four-space AOSP style."""
+"""Check listed and changed Java files with pinned google-java-format, four-space AOSP style."""
 
 import argparse
 import hashlib
@@ -6,6 +6,8 @@ import os
 from pathlib import Path
 import subprocess
 import urllib.request
+
+from format_scope import changed_sources
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = "1.27.0"
@@ -36,6 +38,11 @@ def main():
         for line in (ROOT / "scripts/java-format-files.txt").read_text().splitlines()
         if line and not line.startswith("#")
     ]
+    files = sorted(
+        set(files)
+        | {p for p in changed_sources(base=os.getenv("FORMAT_BASE")) if p.endswith(".java")}
+    )
+    files = ["./" + name for name in files]
     java = (
         str(Path(os.environ["JAVA_HOME"]) / "bin/java") if os.environ.get("JAVA_HOME") else "java"
     )

@@ -6,6 +6,8 @@ import subprocess
 import sys
 import tempfile
 
+from format_scope import changed_sources, manager_files
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -27,7 +29,14 @@ def main():
             "hqit-IdP-OIDC",
         ]
     )
-    run([sys.executable, "-m", "ruff", "format", "--check", "scripts", "examples"])
+    changed = changed_sources(base=os.getenv("FORMAT_BASE"))
+    python_files = sorted(
+        p
+        for p in changed
+        if p.startswith(("hqit-kanban-cli/", "hqit-IdP-OIDC/")) and p.endswith(".py")
+    )
+    run([sys.executable, "-m", "ruff", "format", "--check", "scripts", "examples", *python_files])
+    run([sys.executable, "scripts/test_format_scope.py"])
     run([sys.executable, "scripts/check_metadata.py"])
     run([sys.executable, "scripts/check_desktop_dependencies.py"])
     run([sys.executable, "scripts/check_java_format.py"])
@@ -75,18 +84,10 @@ def main():
             "node",
             "node_modules/prettier/bin/prettier.cjs",
             "--check",
-            "src/env.d.ts",
-            "src/types/router.ts",
-            "src/utils/permission.ts",
-            "tests/parseWidgetMeta.test.ts",
-            "tests/request.test.ts",
-            "tests/list-races.test.ts",
-            "tests/warning-regressions.test.ts",
-            "src/service/index.ts",
-            "src/service/authPolicy.ts",
-            "src/hooks/useTable.ts",
-            "src/types/api.ts",
-            "src/utils/value.ts",
+            *sorted(
+                set((ROOT / "scripts/manager-format-files.txt").read_text().splitlines())
+                | manager_files(changed)
+            ),
         ],
         manager,
         env,
@@ -98,12 +99,22 @@ def main():
     viewer = ROOT / "maps-flexible-kanban-viewer"
     run(["npm", "ci", "--registry=" + registry, "--no-audit", "--no-fund"], viewer, env)
     run(
-        ["node", "node_modules/eslint/bin/eslint.js", "src", "tests/unit", "--ext", ".vue,.js"],
+        [
+            "node",
+            "node_modules/eslint/bin/eslint.js",
+            "src",
+            "tests/unit",
+            "--ext",
+            ".vue,.js",
+            "--max-warnings",
+            "0",
+        ],
         viewer,
         env,
     )
     run(["npm", "run", "test:unit", "--", "--reporter", "dot"], viewer, env)
     run(["npm", "run", "build"], viewer, env)
+    run([sys.executable, "lab/size.py", "--check", "dist"], viewer)
     run([sys.executable, "scripts/test_dev_servers.py"])
     with tempfile.TemporaryDirectory(prefix="kanban-openapi-") as directory:
         spec = str(Path(directory) / "openapi.json")

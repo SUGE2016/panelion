@@ -1,0 +1,23 @@
+// Keep the same control order. Element UI repeats shared rules across its themes.
+@use 'element-ui/lib/theme-chalk/button.css';
+@use 'element-ui/lib/theme-chalk/card.css';
+@use 'element-ui/lib/theme-chalk/col.css';
+@use 'element-ui/lib/theme-chalk/color-picker.css';
+@use 'element-ui/lib/theme-chalk/date-picker.css';
+@use 'element-ui/lib/theme-chalk/input.css';
+@use 'element-ui/lib/theme-chalk/input-number.css';
+@use 'element-ui/lib/theme-chalk/option.css';
+@use 'element-ui/lib/theme-chalk/row.css';
+@use 'element-ui/lib/theme-chalk/select.css';
+@use 'element-ui/lib/theme-chalk/switch.css';
+@use 'element-ui/lib/theme-chalk/table.css';
+@use 'element-ui/lib/theme-chalk/table-column.css';
+@use 'element-ui/lib/theme-chalk/loading.css';
+@use 'element-ui/lib/theme-chalk/dialog.css';
+@use 'element-ui/lib/theme-chalk/drawer.css';
+@use 'element-ui/lib/theme-chalk/dropdown.css';
+@use 'element-ui/lib/theme-chalk/dropdown-item.css';
+@use 'element-ui/lib/theme-chalk/dropdown-menu.css';
+@use 'element-ui/lib/theme-chalk/form.css';
+@use 'element-ui/lib/theme-chalk/form-item.css';
+@use 'element-ui/lib/theme-chalk/pagination.css';
