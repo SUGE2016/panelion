@@ -138,8 +138,10 @@ public class WebViewLoader implements WebViewActionCallback{
         webView.getSettings().setJavaScriptEnabled(true);
         webView.getSettings().setDomStorageEnabled(true);
         // 注入 Java 对象到 JavaScript 环境（命名约定：避免使用 $ 或 _）
-        androidBridge = new AndroidBridge(activity, webView);
-        webView.addJavascriptInterface(androidBridge, "AndroidBridge");
+        if (androidBridge == null) {
+            androidBridge = new AndroidBridge(activity, webView);
+            webView.addJavascriptInterface(androidBridge, "AndroidBridge");
+        }
         urlStorageManager = new UrlStorageManager(activity);
         if(urlStorageManager.getPassword() == null){
             urlStorageManager.savePassword(MD5Util.getMd5(Constants.password.VERIFY_PASSWORD));
@@ -148,8 +150,11 @@ public class WebViewLoader implements WebViewActionCallback{
         showLoading();
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
             String url = urlStorageManager.getSavedUrl();
-            webView.loadUrl("http://127.0.0.1:8080/#/login?clientEventDebug=1");
-            //webView.loadUrl("file:///android_asset/index.html");
+            if (UrlPolicy.origin(url) == null) {
+                showError();
+                return;
+            }
+            webView.loadUrl(url);
         }, 2000); // 适当延迟
 
 

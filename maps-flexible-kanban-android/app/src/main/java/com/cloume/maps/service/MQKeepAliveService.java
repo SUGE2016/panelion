@@ -148,7 +148,7 @@ public class MQKeepAliveService extends Service {
     }
 
     private void notifyNewMessage(String message) {
-        Intent intent = new Intent("MQ_NEW_MESSAGE");
+        Intent intent = new Intent("MQ_NEW_MESSAGE").setPackage(getPackageName());
         intent.putExtra("message", message);
         sendBroadcast(intent);
     }
