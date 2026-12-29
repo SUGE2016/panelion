@@ -54,7 +54,12 @@ public final class WorkflowEngines {
                         all.add(new NodeRedConnection(c, http, users));
                         executionUsers.add(c.engineUser());
                     }
-                    case "n8n", "zeebe" -> all.add(new WorkflowEngine.Stub(c.id()));
+                    case "n8n" ->
+                            all.add(
+                                    c.startUrl() == null
+                                            ? new WorkflowEngine.Stub(c.id())
+                                            : new N8nConnection(c));
+                    case "zeebe" -> all.add(new WorkflowEngine.Stub(c.id()));
                     default -> throw new IllegalArgumentException("Unknown workflow engine type");
                 }
             }
@@ -80,6 +85,28 @@ public final class WorkflowEngines {
         return executionUsers.contains(name);
     }
 
+    static List<HandlerDescriptor> mappedHandlers(Connection c) {
+        if (c.handlers() == null || c.handlers().isEmpty())
+            throw new IllegalArgumentException("Missing workflow handlers");
+        return c.handlers().entrySet().stream()
+                .map(
+                        e -> {
+                            String target = e.getValue();
+                            if (target == null
+                                    || !UUID.fromString(target).toString().equals(target)
+                                    || !e.getKey().matches("[a-zA-Z][a-zA-Z0-9_-]{0,63}"))
+                                throw new IllegalArgumentException(
+                                        "Invalid workflow handler mapping");
+                            JSONObject item = new JSONObject();
+                            item.put("name", target);
+                            item.put("handlerId", target);
+                            item.put("handlerName", e.getKey());
+                            item.put("title", e.getKey());
+                            return HandlerDescriptor.workflow(item);
+                        })
+                .toList();
+    }
+
     private static final class NodeRedConnection implements WorkflowEngine {
         private final String id;
         private final List<HandlerDescriptor> handlers;
@@ -98,27 +125,7 @@ public final class WorkflowEngines {
             provider =
                     new NodeRedWorkflowProvider(
                             http, users, c.engineUser(), c.startUrl(), c.token());
-            handlers =
-                    c.handlers().entrySet().stream()
-                            .map(
-                                    e -> {
-                                        String target = e.getValue();
-                                        if (target == null
-                                                || !UUID.fromString(target)
-                                                        .toString()
-                                                        .equals(target)
-                                                || !e.getKey()
-                                                        .matches("[a-zA-Z][a-zA-Z0-9_-]{0,63}"))
-                                            throw new IllegalArgumentException(
-                                                    "Invalid Node-RED Event mapping");
-                                        JSONObject item = new JSONObject();
-                                        item.put("name", target);
-                                        item.put("handlerId", target);
-                                        item.put("handlerName", e.getKey());
-                                        item.put("title", e.getKey());
-                                        return HandlerDescriptor.workflow(item);
-                                    })
-                            .toList();
+            handlers = mappedHandlers(c);
         }
 
         public String connectionId() {

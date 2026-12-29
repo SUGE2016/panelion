@@ -112,7 +112,33 @@ kanban:
 
 `handlers` 的值须与实际 Event 的 UUID 一致。操作显示为 `north.calculate`，受控模式用 UUID 授权。连接 ID、操作目标和 UUID 写入发布快照，迁移连接须重新发布。每个绑定至少配置一个输出，按需固定 `workflowRevision`，通过 v2 请求执行。第二个连接可以复用操作名，连接 ID 和 Event UUID 须唯一。
 
-进程内引擎可直接注册 `WorkflowEngine` Spring Bean，提供本地操作目录和能力声明，在 `prepare` 中校验选中的绑定，通过 `Prepared` 的回传函数交回结果。未声明版本校验能力的引擎拒绝带版本锁的请求。`n8n` 和 `zeebe` 作为预留连接类型停用，不发起请求或注册可执行操作。
+进程内引擎可直接注册 `WorkflowEngine` Spring Bean，提供本地操作目录和能力声明，在 `prepare` 中校验选中的绑定，通过 `Prepared` 的回传函数交回结果。未声明版本校验能力的引擎拒绝带版本锁的请求。`zeebe` 和未配置启动地址的 `n8n` 保持停用。
+
+### n8n 同步 Webhook
+
+在 `kanban.workflow.connections` 中增加独立连接。下例使用 Spring 配置文件，令牌从部署环境注入。
+
+```yaml
+- id: automation
+  type: n8n
+  start-url: https://automation.example.org/webhook/
+  token: ${PANELION_N8N_TOKEN}
+  handlers:
+    double: 75ae3ee5-0b2d-4c3f-adaa-df51aa37b57e
+```
+
+按 UUID 向 App 授予操作权。管理员在 n8n 中配置两个受保护的 POST Webhook，认证方式为 Header Auth，头名为 `Authorization`，值为 `Bearer ` 加令牌。令牌使用 16 至 512 位随机 URL 安全字符。生产连接使用 HTTPS，回环地址也允许 HTTP。两个入口均需返回 HTTP 200 和一个 JSON 对象。
+
+| 相对路径 | 请求 | 回应 |
+| --- | --- | --- |
+| `<UUID>/manifest` | 空对象 | `handler` 为操作 UUID，`revision` 为 `sha256:<64 位小写十六进制摘要>` |
+| `<UUID>/<64 位摘要>` | `requestId`、`executionId`、`input` | 最后节点的首条 JSON 对象，例如 `{"value":14}` |
+
+部署时对流程导出文件计算 SHA-256，再添加版本清单和带摘要的执行路径。清单与业务入口在同一流程中发布。业务逻辑变更时重新生成两个入口，旧执行路径停止接收新请求。清单由部署方维护，直接在 n8n 内修改节点并沿用旧摘要，会使版本检查失效。可运行示例见 [n8n 测试流程](../scripts/n8n_fixture.py)。
+
+Agent 在绑定中传入 `workflowRevision`，同时指定一个输出及其目标元件。校验、发布和发起请求时，服务端核对操作和版本，版本不符返回 409，清单不可用返回 503。服务端在执行前固定目标地址，重启恢复时复核。普通未锁版的旧绑定仍可访问 `<UUID>`，Agent 发布要求锁版。
+
+结果由 Panelion 按请求绑定投递，最多 64 KiB，网络读取超时 10 秒。n8n 无需接收回调凭据。工作流应按执行 ID 去重。读取超时后启动状态为 `unknown`，重复请求仅查原回执。当前适配器声明 `START` 和 `REVISION_GUARD`，引擎侧查证和取消尚未接入。调用引擎取消返回 `409 CANCELLATION_UNSUPPORTED`，停止本地投递是独立操作。
 
 ## 同页投递和跨页广播
 
@@ -193,3 +219,8 @@ Node-RED 与真实 Viewer 的验证见 [插件说明](../integrations/node-red/R
 分页参数 `cursor` 为从 0 开始的页号，`limit` 默认 50、最大 100；响应为 `kind,items,nextCursor`，空 nextCursor 表示结束。App 权限过滤先于分页。无权或不存在的直接资源引用统一返回 404，版本变化返回 409；配置的执行账号禁止调用此资源发现接口。
 
 接口返回显示名称与稳定实例 ID，不包含运行结果、执行能力或连接凭据。撤销 edit 后立即失去发现权限，已有业务执行是否允许仍按 execute/read 独立判断。
+
+### 独立联调
+
+- 运行 `python scripts/test_n8n_webhook.py` 使用本机 Docker 启动隔离的 n8n，自动发布翻倍流程，完成验收后销毁容器和凭据。复用已有测试实例时，同时设置 `TEST_N8N_BASE`（127.0.0.1 的 Webhook 前缀）、`TEST_N8N_HANDLER`（UUID）、`TEST_N8N_TOKEN` 和 `TEST_N8N_REVISION`（带 sha256 前缀）。验收使用合成数据，分别覆盖 Agent 编排、版本漂移、结果隔离、重复请求和响应超时。
+- 测试复用 ServiceFixture，需预先构建 Service 和 s3box。
