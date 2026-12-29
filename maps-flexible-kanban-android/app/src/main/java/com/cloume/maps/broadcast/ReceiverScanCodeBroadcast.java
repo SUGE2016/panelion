@@ -25,9 +25,8 @@ public class ReceiverScanCodeBroadcast extends BroadcastReceiver {
             if (action.equals(Intent.ACTION_BATTERY_LOW)) {
                 System.out.println("电量低广播");
             } else if (action.equals(Constants.Broadcast.SCAN_CODE_BROADCAST)) {
-                String data = intent.getStringExtra("data");
-//                webViewLoader.triggerAndroidBridge(data);
-                System.out.println(data);
+                // The scanner broadcasts externally. Keep raw codes out of logs.
+                Log.d("Scanner", "Scan received");
             }
             //接受开发完成广播
             if(Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())){

@@ -240,7 +240,11 @@ public class MainActivity extends AppCompatActivity  implements OnBackPressedLis
         filter.addAction(Constants.Broadcast.SCAN_CODE_BROADCAST);//扫码广播
         // 实例化 BroadcastReceiver 并注册
         receiver = new ReceiverScanCodeBroadcast(webViewLoader);
-        registerReceiver(receiver, filter);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(receiver, filter, RECEIVER_EXPORTED);
+        } else {
+            registerReceiver(receiver, filter);
+        }
     }
 
     /**
@@ -414,7 +418,11 @@ public class MainActivity extends AppCompatActivity  implements OnBackPressedLis
 
 
         IntentFilter filter = new IntentFilter("MQ_NEW_MESSAGE");
-        registerReceiver(mqMessageReceiver, filter);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(mqMessageReceiver, filter, RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(mqMessageReceiver, filter);
+        }
     }
 
     private void handleScreenState() {
