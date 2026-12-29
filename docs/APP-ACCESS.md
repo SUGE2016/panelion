@@ -16,7 +16,9 @@
 
 操作互不隐含。常见组合：操作员 `read,execute`；编辑者 `read,execute,edit`；应用负责人增加 `publish,manage`。
 
-首期以本地用户名标识授权主体。企业目录组联调和多租户仍待完成。系统管理员保留全局管理能力；新建/导入应用、共享元件库维护由管理员执行。未登记归属的文件接口与旧全局工作流历史/SSE 对普通受控用户关闭；目录中登记的共享元件脚本可以加载。
+首期以本地用户名标识授权主体。编辑器可按 OIDC UserInfo 的 `groups` 授予指定 App 的委托权限。成员变更在重新登录后生效。多租户仍待完成。系统管理员保留全局管理能力；新建/导入应用、共享元件库维护由管理员执行。未登记归属的文件接口与旧全局工作流历史/SSE 对普通受控用户关闭；目录中登记的共享元件脚本可以加载。
+
+目录组使用隔离的 Keycloak 测试实例。设置 `TEST_KEYCLOAK` 为本机 127.0.0.1 的服务根地址，`TEST_KEYCLOAK_PASSWORD` 为该实例 testadmin 的临时口令。运行 `python scripts/test_keycloak_groups.py`，脚本创建临时 realm，验证入组、撤组、重新登录、跨应用拒绝和登出失效，结束时删除 realm。客户目录地址、组名与 App 映射在交付时配置。测试依赖 Service、s3box 和 Playwright Chromium。
 
 ## 受控应用的私有附件
 
