@@ -1,5 +1,6 @@
 name: Desktop packages
 on:
+  workflow_call:
   workflow_dispatch:
   pull_request:
     paths:
@@ -81,3 +82,10 @@ jobs:
           kill -0 "$pid"
           kill "$pid"
           wait "$pid" || true
+      - uses: actions/upload-artifact@v6
+        if: runner.os == 'Windows'
+        with:
+          name: windows-nsis
+          path: maps-flexible-kanban-desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+          retention-days: 7

@@ -562,6 +562,22 @@
   {
     "module": "maps-flexible-kanban-viewer",
     "kind": "devDependencies",
+    "name": "@swc/html",
+    "requested": "1.16.32",
+    "installed": "1.16.32",
+    "declared_license": "Apache-2.0"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "devDependencies",
+    "name": "html-minifier-terser",
+    "requested": "file:build/html",
+    "installed": "2.1.0",
+    "declared_license": "SEE LICENSE IN ../../LICENSE.zh-CN.md"
+  },
+  {
+    "module": "maps-flexible-kanban-viewer",
+    "kind": "devDependencies",
     "name": "@vue/cli-service",
     "requested": "5.0.9",
     "installed": "5.0.9",

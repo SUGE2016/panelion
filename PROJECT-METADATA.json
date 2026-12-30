@@ -2,7 +2,7 @@
   "modules": [
     {
       "module": "maps-flexible-kanban-viewer",
-      "version": "2.0.1",
+      "version": "2.1.0",
       "license": "ECNU custom source license",
       "license_file": "LICENSE.zh-CN.md",
       "entrypoints": [
@@ -12,7 +12,7 @@
     },
     {
       "module": "maps-flexible-kanban-service",
-      "version": "1.0.240403",
+      "version": "2.1.0",
       "license": "ECNU custom source license",
       "license_file": "LICENSE.zh-CN.md",
       "entrypoints": [
@@ -21,7 +21,7 @@
     },
     {
       "module": "maps-flexible-kanban-widgets",
-      "version": "1.0.0",
+      "version": "2.1.0",
       "license": "ECNU custom source license",
       "license_file": "LICENSE.zh-CN.md",
       "entrypoints": [
@@ -31,7 +31,7 @@
     },
     {
       "module": "hqit-kanban-cli",
-      "version": "0.1.0",
+      "version": "2.1.0",
       "license": "ECNU custom source license",
       "license_file": "LICENSE.zh-CN.md",
       "entrypoints": [
@@ -40,7 +40,7 @@
     },
     {
       "module": "maps-flexible-kanban-manager",
-      "version": "1.0.0",
+      "version": "2.1.0",
       "license": "ECNU custom source license",
       "license_file": "LICENSE.zh-CN.md",
       "entrypoints": [
@@ -50,7 +50,7 @@
     },
     {
       "module": "maps-flexible-kanban-android",
-      "version": "1.0",
+      "version": "2.1.0",
       "license": "ECNU custom source license",
       "license_file": "LICENSE.zh-CN.md",
       "entrypoints": [
@@ -59,7 +59,7 @@
     },
     {
       "module": "s3box",
-      "version": "0.1.0",
+      "version": "2.1.0",
       "license": "Apache-2.0",
       "license_file": "LICENSE",
       "entrypoints": [
@@ -68,7 +68,7 @@
     },
     {
       "module": "maps-flexible-kanban-desktop",
-      "version": "0.1.0",
+      "version": "2.1.0",
       "license": "ECNU custom source license",
       "license_file": "LICENSE.zh-CN.md",
       "entrypoints": [
@@ -79,7 +79,7 @@
     },
     {
       "module": "hqit-IdP-OIDC",
-      "version": "0.1.0",
+      "version": "2.1.0",
       "license": "ECNU custom source license",
       "license_file": "LICENSE.zh-CN.md",
       "entrypoints": [
@@ -89,7 +89,7 @@
     },
     {
       "module": "integrations/node-red",
-      "version": "0.1.0",
+      "version": "2.1.0",
       "license": "ECNU custom source license",
       "license_file": "LICENSE.zh-CN.md",
       "entrypoints": [
@@ -105,7 +105,8 @@
   "java_build": "17",
   "rust_validated": "1.98.1",
   "public_repository": "https://github.com/SUGE2016/panelion",
-  "version_policy": "Independent module versions; existing artifact coordinates and application identifiers retained.",
+  "release_version": "2.1.0",
+  "version_policy": "Unified module versions; existing artifact coordinates and application identifiers retained.",
   "product_name": "Panelion",
   "product_name_zh": "狮屏"
 }

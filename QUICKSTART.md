@@ -45,7 +45,7 @@ PY
 ```bash
 . ./.env.demo
 cd maps-flexible-kanban-service
-java -jar target/maps-flexible-kanban-1.0.240403.jar --server.address=127.0.0.1
+java -jar target/maps-flexible-kanban-2.1.0.jar --server.address=127.0.0.1
 ```
 
 **终端三：Viewer**
@@ -89,7 +89,7 @@ Desktop 的系统开发库由使用者自行安装。Ubuntu 24.04 可执行 `sud
 
 ## 最短运行方式
 
-1. **后端**：在 Service 目录启动 `java -jar target/maps-flexible-kanban-1.0.240403.jar`。地址为 `http://127.0.0.1:8010/flexible-kanban`，默认使用新建的本地 SQLite 数据库。首次启动自动创建 admin 并在本机日志中给出随机密码；也可用 `KANBAN_ADMIN_PASSWORD` 指定。设置稳定的 `KANBAN_AUTH_SECRET` 可在重启后保留会话签名密钥。
+1. **后端**：在 Service 目录启动 `java -jar target/maps-flexible-kanban-2.1.0.jar`。地址为 `http://127.0.0.1:8010/flexible-kanban`，默认使用新建的本地 SQLite 数据库。首次启动自动创建 admin 并在本机日志中给出随机密码；也可用 `KANBAN_ADMIN_PASSWORD` 指定。设置稳定的 `KANBAN_AUTH_SECRET` 可在重启后保留会话签名密钥。
 2. **Viewer**：在 Viewer 目录执行 `cp vue.config.local.js.example vue.config.local.js`，再执行 `NODE_OPTIONS=--openssl-legacy-provider npm run dev`。访问 `http://127.0.0.1:9081/#/login`，使用上述 admin 账号登录。
 3. **Manager**：在 Manager 目录执行 `npm run dev`，访问 `http://127.0.0.1:5177/manager/#/widgets`。需要从 Viewer 壳层进入时，在后端设置 `KANBAN_MANAGER_BASE=http://127.0.0.1:5177/manager/`，或在 Viewer 设置中添加相应嵌入入口。
 
@@ -136,3 +136,13 @@ Each connection uses one writer and a 128-message queue. The default concurrent 
 128 per process. Set kanban.realtime.max-clients according to the expected number of open tabs.
 When the queue fills the subscriber disconnects. Reconnection restores the latest value for each
 application, instance and event in sequence order. Intermediate updates are not replayed.
+
+## 发行构建
+
+合入后在 GitHub Actions 选择 Release candidates，指定 main。确认运行的提交与待发布提交一致，且核心检查通过。下载同一次运行的 distribution、windows-nsis 和 android-unsigned。工作流只有读取权限。
+
+1. 在空目录解压 distribution，用 `sha256sum -c SHA256SUMS` 验证六个文件。
+2. 将 Windows 安装包复制为 `panelion-2.1.0-windows-x64-setup.exe`。使用本地发布密钥和 Android SDK 的 `apksigner sign` 生成 `panelion-2.1.0-android.apk`，用 `apksigner verify --verbose --print-certs` 核对证书，确认与上次正式版一致。密钥始终留在签名环境。
+3. 在同一提交的仓库根目录执行 `python scripts/release.py finalize <发行目录>`，校验文件清单并生成最终 SHA256SUMS。复核安装、登录、元件清单和 CLI 后，将八个文件与校验清单上传至对应提交的 GitHub Release 草稿，复核摘要后发布。
+
+文件名中的版本取自 PROJECT-METADATA.json 的 release_version。

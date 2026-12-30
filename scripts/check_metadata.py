@@ -33,6 +33,30 @@ def check_action_runtimes(workflows):
 def main():
     check_action_runtimes(ROOT / ".github/workflows")
     metadata = read_json(ROOT / "PROJECT-METADATA.json")
+    version = metadata["release_version"]
+    assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version)
+    assert all(m["version"] == version for m in metadata["modules"])
+    idp = ROOT / "hqit-IdP-OIDC"
+    assert tomllib.loads((idp / "pyproject.toml").read_text())["project"]["version"] == version
+    assert read_json(idp / "ui/package.json")["version"] == version
+    assert ET.parse(idp / "tools/identity-migrations/pom.xml").findtext("{*}version") == version
+    viewer = ROOT / "maps-flexible-kanban-viewer"
+    assert read_json(viewer / "build/html/package.json")["version"] == version
+    assert (
+        read_json(viewer / "package-lock.json")["packages"]["node_modules/html-minifier-terser"][
+            "resolved"
+        ]
+        == "build/html"
+    )
+    for path, token in [
+        ("maps-flexible-kanban-service/src/main/resources/application.yml", f"Version: {version}"),
+        ("maps-flexible-kanban-viewer/public/config.js", f"version: '{version}'"),
+        (
+            "maps-flexible-kanban-manager/src/store/modules/useConfigStore.ts",
+            f"version: 'v{version}'",
+        ),
+    ]:
+        assert token in (ROOT / path).read_text(encoding="utf-8"), path
     source = read_json(ROOT / "SOURCE-MANIFEST.json")
     assert {m["module"] for m in metadata["modules"]} == {m["module"] for m in source["modules"]}
     original_license = (ROOT / "LICENSE.zh-CN.md").read_bytes()

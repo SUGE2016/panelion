@@ -30,7 +30,7 @@
             "containers": [
               {
                 "name": "identity-service",
-                "image": "hqit-idp-oidc:0.1.0",
+                "image": "hqit-idp-oidc:2.1.0",
                 "env": [
                   {
                     "name": "IDP_DATABASE_URL",
@@ -113,7 +113,7 @@
             "initContainers": [
               {
                 "name": "identity-migrations",
-                "image": "hqit-idp-oidc-migrations:0.1.0",
+                "image": "hqit-idp-oidc-migrations:2.1.0",
                 "env": [
                   {
                     "name": "DB_URL",
