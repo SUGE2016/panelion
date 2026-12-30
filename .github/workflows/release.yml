@@ -1,0 +1,84 @@
+name: Release candidates
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/release.yml'
+      - 'scripts/release.py'
+      - 'scripts/test_release.py'
+      - 'maps-flexible-kanban-android/**'
+      - 'PROJECT-METADATA.json'
+permissions:
+  contents: read
+jobs:
+  desktop:
+    if: github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/desktop-bundles.yml
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: maps-flexible-kanban-android
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: sh gradlew --no-daemon testReleaseUnitTest assembleRelease
+      - name: Check unsigned release
+        run: |
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/zipalign" -c 4 "$apk"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging"
+          version=$(node -p 'require("../PROJECT-METADATA.json").release_version')
+          grep -F "package: name='com.cloume.maps'" "$RUNNER_TEMP/badging" | grep -F "versionName='$version'"
+          if grep -F 'application-debuggable' "$RUNNER_TEMP/badging"; then exit 1; fi
+      - uses: actions/upload-artifact@v6
+        with:
+          name: android-unsigned
+          path: maps-flexible-kanban-android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 7
+  distribution:
+    env:
+      CYPRESS_INSTALL_BINARY: "0"
+      NODE_OPTIONS: --openssl-legacy-provider
+      HUSKY: "0"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24.22.3'
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python scripts/check_metadata.py
+      - run: python scripts/test_release.py
+      - run: sh mvnw -B package
+        working-directory: maps-flexible-kanban-service
+      - run: npm ci --ignore-scripts && npm run build
+        working-directory: maps-flexible-kanban-manager
+      - run: npm ci && npm run build
+        working-directory: maps-flexible-kanban-viewer
+      - run: |
+          node build/pack/check-boundary.js
+          npm ci --prefix build/pack --legacy-peer-deps --replace-registry-host=always --ignore-scripts
+          npm run build:zip
+        working-directory: maps-flexible-kanban-widgets
+      - run: python scripts/release.py build "$RUNNER_TEMP/dist"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: distribution
+          path: ${{ runner.temp }}/dist
+          if-no-files-found: error
+          retention-days: 7

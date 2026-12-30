@@ -25,7 +25,7 @@ const REGION_STORAGE_KEY = 'regiondata'
 const createDefaultViewConfig = (): ViewConfig => ({
   headerLogo: '',
   title: 'Panelion · 元件管理',
-  version: 'v2.0.1',
+  version: 'v2.1.0',
   tip: '',
   loginBackground: '',
   loginLogo: '',

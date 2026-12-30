@@ -1,6 +1,6 @@
 [package]
 name = "s3box"
-version = "0.1.0"
+version = "2.1.0"
 edition = "2021"
 description = "Lightweight S3-compatible object store on a local directory"
 license = "Apache-2.0"

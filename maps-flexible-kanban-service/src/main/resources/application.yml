@@ -13,7 +13,7 @@ spring:
       max-request-size: 100MB
       max-file-size: 100MB
 
-Version: 1.0
+Version: 2.1.0
 
 server:
   port: 8010

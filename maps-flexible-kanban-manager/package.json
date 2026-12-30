@@ -1,6 +1,6 @@
 {
   "name": "maps-flexible-kanban-manager",
-  "version": "1.0.0",
+  "version": "2.1.0",
   "type": "module",
   "description": "柔性看板元件库与元件组管理端",
   "scripts": {

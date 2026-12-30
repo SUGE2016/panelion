@@ -10,7 +10,7 @@
 
     <groupId>com.cloume</groupId>
     <artifactId>maps-flexible-kanban</artifactId>
-    <version>1.0.240403</version>
+    <version>2.1.0</version>
     <name>maps-flexible-kanban</name>
     <description>柔性看板后端服务：应用、页面、元件与文件接口</description>
     <url>${kanban.homepage}</url>
