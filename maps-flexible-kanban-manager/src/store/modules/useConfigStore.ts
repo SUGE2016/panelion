@@ -32,7 +32,8 @@ const createDefaultViewConfig = (): ViewConfig => ({
 })
 
 const normalizeRegion = (region: unknown): GlobalRegionItem | null => {
-  if (!isRecord(region) || (typeof region.id !== 'string' && typeof region.id !== 'number')) return null
+  if (!isRecord(region) || (typeof region.id !== 'string' && typeof region.id !== 'number'))
+    return null
   return {
     id: region.id,
     name: String(region.name || region.number || region.id),
@@ -112,10 +113,13 @@ export const useConfigStore = defineStore(
 
     const setRegionList = (list: unknown) => {
       regionList.value = Array.isArray(list)
-        ? list.map(item => normalizeRegion(item)).filter(Boolean) as GlobalRegionItem[]
+        ? (list.map(item => normalizeRegion(item)).filter(Boolean) as GlobalRegionItem[])
         : []
 
-      if (!regionList.value.length) { setCurrentRegion(null); return }
+      if (!regionList.value.length) {
+        setCurrentRegion(null)
+        return
+      }
 
       const matched = regionList.value.find(item => String(item.id) === currentRegionId.value)
       if (matched) {

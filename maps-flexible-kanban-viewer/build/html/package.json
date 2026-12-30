@@ -1,0 +1,8 @@
+{
+  "name": "panelion-html-minifier",
+  "private": true,
+  "version": "2.1.0",
+  "main": "index.cjs",
+  "license": "SEE LICENSE IN ../../LICENSE.zh-CN.md",
+  "peerDependencies": { "@swc/html": "1.16.32" }
+}

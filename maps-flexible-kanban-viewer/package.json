@@ -50,7 +50,9 @@
     "sass-loader": "13.3.3",
     "@babel/plugin-proposal-optional-chaining": "7.14.5",
     "@babel/plugin-proposal-numeric-separator": "7.14.5",
-    "@vue/compiler-sfc": "3.5.46"
+    "@vue/compiler-sfc": "3.5.46",
+    "@swc/html": "1.16.32",
+    "html-minifier-terser": "file:build/html"
   },
   "overrides": {
     "domutils": "4.1.2",
@@ -81,7 +83,8 @@
     "panelion-legacy-runtime": {
       "vue": "npm:vue-patched@2.7.16-patch.3",
       "@vue/compiler-sfc": "$@vue/compiler-sfc"
-    }
+    },
+    "html-minifier-terser": "$html-minifier-terser"
   },
   "description": "柔性看板展示端：登录、应用列表与看板展示",
   "license": "SEE LICENSE IN LICENSE.zh-CN.md",

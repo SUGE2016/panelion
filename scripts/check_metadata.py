@@ -40,6 +40,14 @@ def main():
     assert tomllib.loads((idp / "pyproject.toml").read_text())["project"]["version"] == version
     assert read_json(idp / "ui/package.json")["version"] == version
     assert ET.parse(idp / "tools/identity-migrations/pom.xml").findtext("{*}version") == version
+    viewer = ROOT / "maps-flexible-kanban-viewer"
+    assert read_json(viewer / "build/html/package.json")["version"] == version
+    assert (
+        read_json(viewer / "package-lock.json")["packages"]["node_modules/html-minifier-terser"][
+            "resolved"
+        ]
+        == "build/html"
+    )
     for path, token in [
         ("maps-flexible-kanban-service/src/main/resources/application.yml", f"Version: {version}"),
         ("maps-flexible-kanban-viewer/public/config.js", f"version: '{version}'"),

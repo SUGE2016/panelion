@@ -39,6 +39,9 @@ def build(out):
         dist = ROOT / (MODULE + name) / "dist"
         for notice in ("LICENSE.zh-CN.md", "THIRD-PARTY-NOTICES.md"):
             shutil.copyfile(ROOT / notice, dist / notice)
+        shutil.copytree(
+            ROOT / "third-party-notices", dist / "third-party-notices", dirs_exist_ok=True
+        )
         shutil.make_archive(str(out / (PREFIX + name)), "zip", dist)
     shutil.copyfile(ROOT / (MODULE + "widgets") / "dist/import.zip", out / (PREFIX + "widgets.zip"))
     shutil.copyfile(
