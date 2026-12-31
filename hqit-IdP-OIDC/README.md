@@ -21,6 +21,12 @@
 
 发现地址 `/.well-known/openid-configuration`；RS256 公钥 `/jwks`；标准 UserInfo `/userinfo`；SCIM `/scim/v2`。保密客户端访问令牌有效期 5 分钟，Refresh Token 受客户端认证及最长 8 小时浏览器会话约束。停用账号或结束身份会话后 UserInfo 和刷新均拒绝。应用独立保存自己的会话。
 
+## 客户端登录外观
+
+管理员可在客户端配置中指定可选的 `branding_url`，例如 `https://app.example/auth/branding?inline=true`。登录与退出页面按客户端读取外观，保留 Panelion 专用登录页。授权参数无法指定外观地址。
+
+身份服务匿名 GET 已登记的 HTTPS 地址，连接超时 2 秒，不跟随重定向。非安全开发模式允许回环 HTTP。响应为 JSON，最多读取 9 MiB。可选字段包括 1 至 48 字符的 `name`，以及使用 PNG Base64 数据 URI 的 `logo`、`background` 和 `favicon`。仅提供可公开展示的内容。未配置或读取失败时沿用默认外观。
+
 ## 刷新令牌撤销
 
 `POST /revoke` 遵循 [RFC 7009](https://www.rfc-editor.org/rfc/rfc7009)，发现文档公布 `revocation_endpoint` 和客户端认证方式。保密客户端使用已注册的 `client_secret_basic` 或 `client_secret_post`，以表单提交 `token`，可选 `token_type_hint=refresh_token`。本端点支持 OIDC Refresh Token；未知提示会被忽略。
@@ -44,3 +50,5 @@ MAPS 原有 PostgreSQL 数据库、issuer、用户 id、签名密钥和 Cookie �
 `python -m unittest discover -s tests` 检查密码、客户端认证、重定向和 PKCE 边界。真实数据库登录、跨应用退出、账号停用和角色撤销需在隔离联调环境执行；升级时保留账号、issuer、sub 和数据库备份。
 
 刷新撤销定向集成测试：在专用测试部署设置 `IDP_TEST_ISSUER`、`IDP_TEST_DATABASE_URL` 和 `IDP_TEST_CLIENTS_FILE`（至少两个保密客户端），运行 `python -m unittest discover -s tests -p test_oidc_revocation_integration.py`。测试建立并清理独立账号与会话，不使用既有用户凭据。
+
+登录外观验收使用 `python -m unittest discover -s tests -p test_login_boundary.py` 检查客户端隔离、重定向拒绝和字段过滤。浏览器联验覆盖品牌图标、背景、标题和授权失效回退。
