@@ -41,9 +41,15 @@ def login_brand(client_id: str):
             if not isinstance(data, dict):
                 return {}
             return {
-                k: v for k, v in data.items() if isinstance(v, str) and (
-                    (k == "name" and 0 < len(v) <= 48) or
-                    (k in ("background", "logo", "favicon") and v.startswith("data:image/png;base64,"))
+                k: v
+                for k, v in data.items()
+                if isinstance(v, str)
+                and (
+                    (k == "name" and 0 < len(v) <= 48)
+                    or (
+                        k in ("background", "logo", "favicon")
+                        and v.startswith("data:image/png;base64,")
+                    )
                 )
             }
         finally:
@@ -58,7 +64,9 @@ def page(fields, mode="login", error="", status=200, details=None):
     context = json.dumps(
         {
             "panelion": panelion,
-            "brand": mode in ("login", "logout") and not panelion and bool(CLIENTS.get(fields.get("client_id"), {}).get("branding_url")),
+            "brand": mode in ("login", "logout")
+            and not panelion
+            and bool(CLIENTS.get(fields.get("client_id"), {}).get("branding_url")),
             "fields": dict(fields),
             "csrf": csrf,
             "mode": mode,

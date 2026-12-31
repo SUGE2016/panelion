@@ -32,8 +32,13 @@ class LoginBoundaryTest(unittest.TestCase):
         from di_identity.interfaces import login_ui
 
         fields = {"client_id": "kanban", "state": "abc"}
-        with tempfile.TemporaryDirectory() as directory, patch.object(login_ui, "UI_ROOT", Path(directory)):
-            Path(directory, "index.html").write_text("<title>hqit IdP</title><!--IDENTITY_CONTEXT-->")
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(login_ui, "UI_ROOT", Path(directory)),
+        ):
+            Path(directory, "index.html").write_text(
+                "<title>hqit IdP</title><!--IDENTITY_CONTEXT-->"
+            )
             with patch.dict(login_ui.CLIENTS, {}, clear=True):
                 self.assertNotIn(b"Panelion", login_ui.page(fields).body)
             with patch.dict(login_ui.CLIENTS, {"kanban": {}}):
@@ -51,14 +56,19 @@ class LoginBoundaryTest(unittest.TestCase):
         from di_identity.interfaces import login_ui
 
         clients = {"demo": {"branding_url": "https://app.example/branding"}}
-        with patch.dict(login_ui.CLIENTS, clients, clear=True), patch.object(login_ui.http.client, "HTTPSConnection") as connect:
+        with (
+            patch.dict(login_ui.CLIENTS, clients, clear=True),
+            patch.object(login_ui.http.client, "HTTPSConnection") as connect,
+        ):
             self.assertEqual(login_ui.login_brand("other"), {})
             connect.assert_not_called()
             upstream = connect.return_value.getresponse.return_value
             upstream.status = 302
             self.assertEqual(login_ui.login_brand("demo"), {})
             upstream.status = 200
-            upstream.read.return_value = b'{"name":"Factory","logo":"https://other.test","html":"test"}'
+            upstream.read.return_value = (
+                b'{"name":"Factory","logo":"https://other.test","html":"test"}'
+            )
             self.assertEqual(login_ui.login_brand("demo"), {"name": "Factory"})
             connect.return_value.request.assert_called_with("GET", "/branding")
 
@@ -86,5 +96,10 @@ class LoginBoundaryTest(unittest.TestCase):
         ]:
             self.assertTrue(redirect_ok(uri))
             self.assertEqual(redirect_origin(uri), origin)
-        for uri in ["https://example.org;data:/", "https://*.example.org/", "https://host:99999/", "https://host other/"]:
+        for uri in [
+            "https://example.org;data:/",
+            "https://*.example.org/",
+            "https://host:99999/",
+            "https://host other/",
+        ]:
             self.assertFalse(redirect_ok(uri))
