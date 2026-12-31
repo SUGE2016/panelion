@@ -6,6 +6,20 @@ import {tr,language} from '../../shared/i18n'
 import LoginFlowCanvas from './LoginFlowCanvas.vue'
 import DisplayPreferences from '../../shared/ui/DisplayPreferences.vue'
 const context=JSON.parse(document.getElementById('identity-context')!.textContent!)
+const brand=ref<{name?:string;logo?:string;background?:string}>({})
+if(context.brand){
+  fetch('/login-brand/'+encodeURIComponent(context.fields.client_id),{credentials:'omit',cache:'no-store'})
+    .then(response=>response.ok?response.json():{}).then((data:Record<string,string>)=>{
+      brand.value=data
+      if(data.name)document.title=data.name
+      if(data.favicon){
+        const link=document.createElement('link')
+        link.rel='icon'
+        link.href=data.favicon
+        document.head.append(link)
+      }
+    }).catch(()=>{})
+}
 const busy=ref(false),username=ref(""),password=ref("")
 const consent=computed(()=>context.mode==='oauth-consent')
 const oauthLogin=computed(()=>context.mode==='oauth-login')
@@ -31,7 +45,9 @@ const text=(zh:string,en:string)=>language.value==='en'?en:zh
     <p class="auth-version">HQIT {{text('统一身份服务','Unified identity service')}}</p>
   </form>
 </main>
-<div v-else id="login"><LoginFlowCanvas/><div class="brand"><div class="brand-copy"><div class="brand-zh">hqit IdP</div><div class="brand-en">{{text('统一身份服务','Unified identity service')}}</div></div></div>
+<div v-else id="login"><img v-if="brand.background" class="login-background" :src="brand.background" alt="" @error="brand.background=undefined"/>
+<LoginFlowCanvas v-else/><div class="brand">
+<img v-if="brand.logo" class="brand-mark" :src="brand.logo" alt="" @error="brand.logo=undefined"/><div class="brand-copy"><div class="brand-zh">{{brand.name || 'hqit IdP'}}</div><div class="brand-en">{{text('统一身份服务','Unified identity service')}}</div></div></div>
 <div class="login-body"><div class="body"><div class="body-buttom">
 <div class="title"><h1>{{consent?text('授权应用','Authorize app'):logout?text('退出登录','Sign out'):tr('登录')}}</h1></div><DisplayPreferences/>
 <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon role="alert"/>
@@ -102,7 +118,9 @@ const text=(zh:string,en:string)=>language.value==='en'?en:zh
   pointer-events: none;
 }
 
+.login-background {position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .brand-mark {
+  object-fit: contain;
   width: 48px;
   height: 48px;
   border-radius: 12px;

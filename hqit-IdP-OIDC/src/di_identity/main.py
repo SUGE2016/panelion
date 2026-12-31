@@ -1,6 +1,6 @@
 from .interfaces.scim import router as scim_router
 from fastapi.staticfiles import StaticFiles
-from .interfaces.login_ui import UI_ROOT
+from .interfaces.login_ui import UI_ROOT, router as brand_router
 from .interfaces.oauth import router as oauth_router
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
@@ -96,6 +96,7 @@ async def headers(request, call_next):
 app.include_router(router)
 
 app.include_router(scim_router)
+app.include_router(brand_router)
 
 app.mount("/identity-ui", StaticFiles(directory=str(UI_ROOT), check_dir=False), name="identity-ui")
 

@@ -46,6 +46,22 @@ class LoginBoundaryTest(unittest.TestCase):
                 self.assertNotIn(b"Panelion", login_ui.page({"client_id": "other"}).body)
                 self.assertNotIn(b"Panelion", login_ui.page(fields, mode="logout").body)
 
+    def test_brand_is_bound_to_the_registered_client(self):
+        from unittest.mock import patch
+        from di_identity.interfaces import login_ui
+
+        clients = {"demo": {"branding_url": "https://app.example/branding"}}
+        with patch.dict(login_ui.CLIENTS, clients, clear=True), patch.object(login_ui.http.client, "HTTPSConnection") as connect:
+            self.assertEqual(login_ui.login_brand("other"), {})
+            connect.assert_not_called()
+            upstream = connect.return_value.getresponse.return_value
+            upstream.status = 302
+            self.assertEqual(login_ui.login_brand("demo"), {})
+            upstream.status = 200
+            upstream.read.return_value = b'{"name":"Factory","logo":"https://other.test","html":"test"}'
+            self.assertEqual(login_ui.login_brand("demo"), {"name": "Factory"})
+            connect.return_value.request.assert_called_with("GET", "/branding")
+
     def test_unicode_password(self):
         hashed = password_hash("测试-password-123")
         self.assertEqual(hashed, password_hash("测试-password-123", hashed.split(":")[0]))
